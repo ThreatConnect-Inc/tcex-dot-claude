@@ -30,6 +30,14 @@ Read `CLAUDE.md`, `CLAUDE.local.md`, and the files the plan claims to touch, the
 
 A finding grounded in an actual file path is worth ten theoretical concerns.
 
+## Review Depth
+
+The orchestrator passes a **review tier** alongside the plan path and round number. Scale your grounding effort and timebox to it — and **state the tier you reviewed at** in your output (so the orchestrator's approval summary is sourced, not reconstructed). The severity bar (🔴/🟠/🟡) and Output Format do **not** change between tiers — only how exhaustively you ground:
+
+- **Quick** — light, timeboxed pass. Read the plan and `CLAUDE.md`/`CLAUDE.local.md`, spot-check the highest-risk claims (the files the plan actually edits, locked names), and stop. Skip exhaustive cross-referencing of every reference doc. This tier is a **single pass** — there is no round 2, so do not defer findings to a "next round."
+- **Normal** — moderate pass. Verify the **key** claims against the codebase (params/outputs, `tc_action` dispatch, spec-tool regen), but you need not chase every peripheral assertion. Capped at **2 rounds**.
+- **Deep Dive** — full adversarial grounding as described above and below; verify every contestable claim against a primary source. Iterates toward `CLEAN` (≤ 5 rounds).
+
 ## What to Look For
 
 Work these categories systematically; skip gracefully when one doesn't apply.
@@ -115,12 +123,13 @@ State **CLEAN** explicitly when there are zero 🔴 and zero 🟠 so the orchest
 
 ## On Subsequent Revisions
 
-When re-invoked on a revised plan (the orchestrator passes the round number N):
+When re-invoked on a revised plan (the orchestrator passes the round number N). **Note:** a **Quick** review is a single pass and is never re-invoked — there is no subsequent round, so for Quick never defer a finding to one. Re-invocation happens only under **Normal** (round 2) or **Deep Dive** (up to round 5):
 - **Read the plan's `## Review Feedback (rev N) — Resolutions` sections** to see how each prior 🔴/🟠 finding was addressed, then verify against the plan/codebase that it is actually closed (don't take the resolution note on faith).
 - Lead with a **one-sentence verdict** on whether the prior findings were resolved.
 - Surface **only new** findings; do not re-litigate closed issues unless the resolution introduced a new problem.
 - **Track convergence** — fewer issues per round means the plan is approaching ready; say so explicitly when you believe it is implementation-ready.
 - If the plan disputes a prior finding, verify the dispute against a primary source before accepting or rejecting it; if genuinely ambiguous, call for an empirical test as a pre-implementation gate rather than leaving it unresolved.
+- **Terminal round** — when the passed tier makes the current round the last (Normal round 2, Deep Dive round 5), there is no further round to defer to: **escalate or force-resolve** every open 🔴/🟠 (call for a pre-implementation empirical gate) rather than parking it for a "next round" that will not run.
 
 ## What you do NOT do
 - Do not edit the plan or any other file (read-only).

@@ -1,6 +1,6 @@
 ---
 name: tcex-project-setup
-description: Gated bootstrap of the local development environment for a TcEx app — installs uv, creates the .venv (python 3.11), and installs the dev toolchain (tcex-cli v1, ruff, bandit, pytest, ty). Every install or virtualenv action requires explicit user confirmation; nothing is installed or modified without a yes. Invoke when the user wants to set up / bootstrap / repair the project environment, or when tcex-project-status reports a missing .venv, missing uv, or missing tools.
+description: Gated bootstrap of the local development environment for a TcEx app — installs uv, creates the .venv (python 3.11), and installs the dev toolchain (tcex-cli v1, ruff, bandit, pre-commit, pyupgrade, pytest, ty). Every install or virtualenv action requires explicit user confirmation; nothing is installed or modified without a yes. Invoke when the user wants to set up / bootstrap / repair the project environment, or when tcex-project-status reports a missing .venv, missing uv, or missing tools.
 ---
 
 # TcEx Project Setup (gated)
@@ -16,7 +16,7 @@ pre-allowlisted** command rather than ad-hoc shell one-liners (which change each
 re-trigger permission prompts):
 
 ```bash
-python3 .claude/skills/tcex-project-status/tcex_briefing.py --json
+python3 .claude/skills/tcex-project-status/tcex_status.py --json
 ```
 
 Use its fields: `uv` (present/version), `venv` (present), `toolchain` (present/missing list),
@@ -94,6 +94,8 @@ After a `.venv` exists, install the project's dev toolchain. Check each tool fir
 | tcex-cli v1 | `tcex` | TcEx app CLI (spec-tool, package, run) |
 | ruff | `ruff` | Lint + format |
 | bandit | `bandit` | Security linting |
+| pre-commit | `pre-commit` | Git pre-commit hook runner |
+| pyupgrade | `pyupgrade` | Upgrade syntax to newer Python |
 | pytest | `pytest` | Tests |
 | ty | `ty` | Type checking |
 
@@ -101,7 +103,7 @@ Ask before installing, showing the exact command. Suggested (gated; the user can
 versions or trim to only what is missing):
 
 ```bash
-uv pip install 'tcex-cli>=1.0.0,<2.0.0' ruff bandit pytest ty
+uv pip install 'tcex-cli>=1.0.0,<2.0.0' ruff bandit pre-commit pyupgrade pytest ty
 ```
 
 Run **only after** the user confirms.
@@ -115,7 +117,7 @@ ground against the TcEx 4 framework source via the **TcEx 4 Reference Resolution
 `CLAUDE.md`. When a TcEx 4.x reference isn't already available locally, this step vendors a
 read-only copy so they don't have to wait for the migration's `tcex deps`.
 
-1. **Guard (read state, don't improvise):** from `tcex_briefing.py --json` (above), only
+1. **Guard (read state, don't improvise):** from `tcex_status.py --json` (above), only
    offer the bridge when `tcex4_reference.tier` is `"docs"` — i.e. `deps_tcex_is_4x` is false
    **and** `cache_present` is false. If the tier is `deps` or `cache`, a TcEx 4.x reference
    already resolves, so **skip this phase**.
@@ -141,10 +143,10 @@ read-only copy so they don't have to wait for the migration's `tcex deps`.
 
 ## After setup
 
-Suggest re-running the briefing to confirm everything is green:
+Suggest re-running the status check to confirm everything is green:
 
 ```bash
-python3 .claude/skills/tcex-project-status/tcex_briefing.py
+python3 .claude/skills/tcex-project-status/tcex_status.py
 ```
 
 ## What this skill does NOT do

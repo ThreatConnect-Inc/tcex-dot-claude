@@ -1,6 +1,6 @@
 ---
 name: tcex-session-start
-description: Run the TcEx session-start wizard — silently scaffold project files, then present a single multi-select prompt (Overview / Briefing / Setup), run the chosen actions in order, and ask what to work on. Invoke at the very start of a session, or when the user asks to re-run startup, re-orient, or show the startup menu again. Do not invoke mid-task for unrelated work.
+description: Run the TcEx session-start wizard — silently scaffold project files, then present a single multi-select prompt (Overview / Project status / Setup), run the chosen actions in order, and ask what to work on. Invoke at the very start of a session, or when the user asks to re-run startup, re-orient, or show the startup menu again. Do not invoke mid-task for unrelated work.
 ---
 
 # TcEx Session Start (startup wizard)
@@ -19,12 +19,12 @@ was created.
 
 ## Step 2 — Ask which startup actions to run (single multi-select)
 
-Present **one** multi-select prompt. Keep the option **order stable** (Overview → Briefing →
+Present **one** multi-select prompt. Keep the option **order stable** (Overview → Project status →
 Setup) and the descriptions plain and user-facing (the *why* in the description, not jargon
 in the question — see *Asking the User to Choose* in `CLAUDE.md`):
 
 - **Overview** — what this orchestrator can do and which specialists are available.
-- **Briefing** — current project status with a READY / NOT READY verdict (also checks for
+- **Project status** — current project status with a READY / NOT READY verdict (also checks for
   upstream changes).
 - **Setup** — bootstrap the environment; only does something if status is NOT READY.
 
@@ -37,10 +37,10 @@ a default. If it is not available (e.g. when running as a sub-agent, which canno
 ## Step 3 — Run the selected actions (canonical order)
 
 Run the chosen actions in this order **regardless of selection order**:
-**Overview → Briefing → Setup**.
+**Overview → Project status → Setup**.
 
-- The briefing prints a final verdict: `RESULT: READY` or `RESULT: NOT READY`.
-- If the briefing ran and reports **NOT READY** and the user did **not** select Setup,
+- The status check prints a final verdict: `RESULT: READY` or `RESULT: NOT READY`.
+- If the status check ran and reports **NOT READY** and the user did **not** select Setup,
   surface the WARN items and offer the gated next actions — run `tcex-project-setup`,
   `git switch develop`, or proceed — via `AskUserQuestion` (or a numbered text fallback).
 - Never run a gated action (install, venv change, branch switch) without the user's
@@ -48,7 +48,23 @@ Run the chosen actions in this order **regardless of selection order**:
 
 ## Step 4 — Hand off
 
-Ask: **"What would you like to work on?"**
+Close with this **exact** routing menu (verbatim, same wording and order every run — keep it
+deterministic; do not paraphrase or reorder). It mirrors the orchestrator's routing table in
+`CLAUDE.md`; if that table changes, update this block to match.
+
+> **What would you like to work on?** I can route to the right specialist — for example:
+>
+> - Add or change an action (new `tc_action`, bug fix, enhancement) → playbook engineer
+> - Edit config (`app_spec.yml` params/outputs/layout, versioning) → configuration specialist
+> - Migrate older TcEx 2/3 code or config to TcEx 4 → migration specialist
+> - Design a new app or major feature → solution architect
+> - Release readiness check / quality audit → release-review specialist
+>
+> Just describe what you need and I'll take it from there.
+
+This is an **open-ended free-text handoff**, not a gated choice — do not render it through
+`AskUserQuestion`. Present the five routes as a stable bulleted list so the same options
+always appear; the user replies in their own words and the orchestrator routes accordingly.
 
 ## What this skill does NOT do
 

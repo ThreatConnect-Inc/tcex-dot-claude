@@ -15,6 +15,7 @@ suite: preview is the default, ``--apply`` makes changes.
     Step 4  tcex_regen_config.py         tcex spec-tool regenerate
     Step 5  tcex update ... --no-prompt   pull latest TcEx 4 template files
     Step 6  tcex migrate --apply --no-prompt   rewrite TcEx 2/3 -> 4 code patterns
+            tcex_fix_decorator_imports.py      repair decorator imports tcex migrate can't (post-6)
     Step 7  tcex_cleanup_legacy.py --apply     remove legacy build artifacts
 
 Safety / correctness:
@@ -25,6 +26,8 @@ Safety / correctness:
   by ``tcex migrate`` (e.g. ``import app_lib`` / ``import args`` after those files are removed)
   surfaces here, not only at the step-8 audit. (Launch this driver with ``.venv/bin/python`` so
   the checkpoint uses the project interpreter; the enforce-venv hook blocks a bare ``python``.)
+  The post-step-6 decorator-import fixup (``tcex_fix_decorator_imports.py``) runs **before** this
+  checkpoint, so a top-level ``from tcex import <Decorator>`` is repaired rather than tripping it.
 * **Template flags** -- the TcEx CLI reads ``template_name``/``template_type`` from ``tcex.json``
   and ignores the legacy single ``"template"`` key. The driver passes
   ``--template basic --type playbook`` to ``tcex update`` UNLESS those two model fields are
@@ -175,6 +178,20 @@ def run(
         if rc != 0:
             reporter.error(f'[HALT] step {n} exited {rc}. Fix and re-run from --from {n}.')
             return rc, completed, n
+        # After tcex migrate (step 6), repair decorator imports the CLI can't translate, BEFORE
+        # the py_compile checkpoint -- so a top-level `from tcex import <Decorator>` no longer
+        # dead-ends the driver with a truncated, invalid import. See tcex_fix_decorator_imports.py.
+        if n == 6:
+            reporter.info('  decorator-import fixup (post-migrate):')
+            rc = _run(
+                _script('tcex_fix_decorator_imports.py', '--apply'),
+                app_dir,
+                apply=apply,
+                reporter=reporter,
+            )
+            if rc != 0:
+                reporter.error(f'[HALT] decorator-import fixup failed after step {n} (exit {rc}).')
+                return rc, completed, n
         rc = _checkpoint(app_dir, n, apply=apply, reporter=reporter)
         if rc != 0:
             return rc, completed, n

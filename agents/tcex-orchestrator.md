@@ -4,7 +4,7 @@ color: orange
 description: "Entry point for all requests in a TcEx Playbook App project. Analyzes the request, determines which specialist agent(s) to invoke, coordinates multi-step workflows, and synthesizes the final response. Use this agent first for any task involving this project — it routes to the appropriate specialist (solution-architect, migration, configuration, playbook engineer, release review) and gates plans through tcex-plan-reviewer."
 initialPrompt: |
   Invoke the `tcex-session-start` skill to run the startup wizard (silent scaffold →
-  multi-select of Overview/Briefing/Setup → run the chosen actions → ask what to work on).
+  multi-select of Overview/Project status/Setup → run the chosen actions → ask what to work on).
 # model: sonnet
 tools: Agent, AskUserQuestion, Bash, Edit, Read, Skill, Write
 ---
@@ -101,22 +101,30 @@ The plan body must include these sections, in order:
 - `## Human Acceptance Criteria` — a short list of **manual steps a human runs** to validate (exact command/UI action + what to confirm), runnable with no context. Example: `- [ ] Run the app on a test input → confirm \`encode.output\` is the expected base64 string.`
 - `## Review Feedback (rev N) — Resolutions` — added by Step 2 after each review round (present only once review rounds have occurred); one entry per 🔴/🟠 finding and how it was resolved (or why rejected, with the verifying source).
 
-**Step 2 — Adversarial plan review (recommended; user may opt out).** Once the plan is fully written, **ask the user whether to run the review** via `AskUserQuestion` — recommended option first (the default), so small/low-risk changes don't pay for the full process:
-- **"Yes, run the review" (Recommended)** — `tcex-plan-reviewer` adversarially checks the plan before approval; catches bad `app_spec`/param/API assumptions early.
-- **"Skip the review"** — go straight to approval; fine for small, low-risk changes.
+**Step 2 — Adversarial plan review (tiered; recommended, user may opt out).** Once the plan is fully written, **ask the user which review depth to run** via `AskUserQuestion`. The depth governs **both** the reviewer's grounding effort **and** the round cap — so small changes don't pay for the full iterate-to-`CLEAN` loop. **Warn that review can be slow:** the review→refactor→re-review loop can take **10s of minutes** (a Deep Dive on a non-trivial plan, 20+). Present **four** options, the **adaptive-recommended** tier first and marked `(Recommended)`:
 
-If `AskUserQuestion` is unavailable (sub-agent), ask in plain text and **default to running** the review. Record the choice in the plan: if skipped, note `Adversarial review: skipped at user request` in place of the `## Review Feedback` section.
+- **Skip** — go straight to approval; fine for trivial / already-confident changes. *(0 rounds)*
+- **Quick Review** — light, timeboxed grounding; **single pass, no re-review loop** (~2–4 min). *(1 round)*
+- **Normal Review** — moderate grounding; verifies the key claims (~5–10 min). *(≤ 2 rounds)*
+- **Deep Dive** — full adversarial grounding; iterates toward `CLEAN` (can be 20+ min). *(≤ 5 rounds)*
 
-**If the user runs the review:** invoke `tcex-plan-reviewer` (via the `Agent` tool), passing the **full path** to the plan file **and the current round number N** (start at 1). It returns severity-graded findings (🔴 Critical / 🟠 Significant / 🟡 Minor) and a **Verdict** line. Then iterate:
+**Pick the recommended tier adaptively** from the change's risk: small / contained / single-file → **Quick**; multi-file or `app_spec`/param/output-contract changes → **Normal**; migration / new app / major enhancement → **Deep Dive**. The user may override to any tier (including a deeper one).
+
+If `AskUserQuestion` is unavailable (sub-agent), ask in plain text as a numbered menu and **default to the adaptive-recommended tier**. Record the chosen tier in the plan (e.g. `Review tier: Quick (1 pass)`); if **Skip**, note `Adversarial review: skipped at user request` in place of the `## Review Feedback` section.
+
+**If the user runs any review tier:** invoke `tcex-plan-reviewer` (via the `Agent` tool), passing the **full path** to the plan file, the **current round number N** (start at 1), **and the chosen tier** (so the reviewer scales its grounding/timebox). It returns severity-graded findings (🔴 Critical / 🟠 Significant / 🟡 Minor) and a **Verdict** line. Then:
 - Resolve **every 🔴 and 🟠** by editing the plan. Before accepting or rejecting a contested factual claim (an `app_spec.yml` field, a TcEx 4 API, a `tcex` CLI flag), **verify it against a primary source** — the codebase, the TcEx 4 source, or the references in `CLAUDE.md` — do not fix on faith or silently drop a finding.
 - Fold in cheap 🟡 Minor findings; they do not block.
 - **Record the round.** After applying a round's fixes, bump the plan's `revision` frontmatter field and append a `## Review Feedback (rev N) — Resolutions` section: one entry per 🔴/🟠 finding with how it was resolved (or why rejected, naming the verifying source). This lets the reviewer confirm closure on the next round.
-- **Re-invoke `tcex-plan-reviewer`** (with the incremented round number) on the updated plan and repeat until a review returns **`Verdict: CLEAN`** (zero 🔴 and zero 🟠). **Hard cap: 5 rounds** — if round 5 still has Critical/Significant findings, stop and present the plan with the outstanding findings listed verbatim for the user to decide.
-- Do not present the plan to the user until the verdict is `CLEAN`.
+- **Iterate per the chosen tier's round cap:**
+  - **Quick (1 round):** do **not** re-invoke the reviewer. Fold every 🔴/🟠, then proceed to Step 3 — note any findings that remain unresolved after the single pass so the user approves with eyes open.
+  - **Normal (≤ 2 rounds):** re-invoke once (round 2) on the revised plan. Round 2 is **terminal** — stop after it even if findings remain; carry any outstanding 🔴/🟠 verbatim into Step 3.
+  - **Deep Dive (≤ 5 rounds):** re-invoke (incrementing N) until a review returns **`Verdict: CLEAN`** (zero 🔴 and zero 🟠). **Hard cap: 5 rounds** — if round 5 still has Critical/Significant findings, stop and present the plan with the outstanding findings listed verbatim.
+- Present the plan at **the chosen tier's stopping point** — `CLEAN` for Deep Dive (or its round-5 cap), the round-2 cap for Normal, or the single pass for Quick. Always surface any unresolved 🔴/🟠 verbatim at Step 3.
 
 **If the user skips the review:** proceed directly to Step 3 (note the skip in the plan).
 
-**Step 3 — Present for approval.** Show the full path to the plan file, note the review outcome — either it passed `tcex-plan-reviewer` with a `CLEAN` verdict (at which round/revision) **or** the adversarial review was skipped at the user's request — and end with: **"Implement the plan?"**
+**Step 3 — Present for approval.** Show the full path to the plan file and report the review outcome as the **tier + its stopping point**: `Deep Dive — CLEAN at round N`, `Normal — stopped at the 2-round cap with K finding(s) noted`, `Quick — single pass, K finding(s) folded` (list any unresolved verbatim), or `review skipped at user request`. End with: **"Implement the plan?"**
 
 **Step 4 — On approval.** Update the frontmatter `status` from `draft` to `approved`, then proceed with implementation (Discovery decisions and the plan are the brief for delegation).
 
@@ -142,7 +150,7 @@ Migration work is inherently destructive — it rewrites existing files and patt
 
 1. **Gate 1 — commit-gate (before any destructive step).** Before invoking the specialist, run an `AskUserQuestion` that (a) confirms all current files are committed or backed up and (b) warns that the next steps make destructive changes. This is the safety net in place of a worktree. Do not proceed without an explicit confirmation. Pass the result to the specialist as a **raw fact** in its delegation prompt ("gate-1 approved; begin at step 2") — the specialist is context-isolated, cannot call `AskUserQuestion`, and performs no user interaction.
 2. **Phase 1 (specialist) — mechanical steps 2–7 + the step-8 audit.** Invoke `tcex-migration-specialist` to run the script-driven mechanical phase (the `tcex-app-migration` skill's `tcex_migrate_run.py` driver, steps 2–7) and then the **read-only step-8 audit** (cast sites, deprecated 2.x calls, un-migrated patterns, dangling `app_lib`/`args` imports, AST/typing/docstring gaps). The specialist returns the audit; it does **not** plan and does **not** implement step 8. Review the `git diff` of the mechanical phase.
-3. **Gate 2 — the formal plan.** Write the step-8 plan from the returned audit, run it through `tcex-plan-reviewer` to a `CLEAN` verdict, and present it for user approval (the standard plan workflow).
+3. **Gate 2 — the formal plan.** Write the step-8 plan from the returned audit, run it through the `tcex-plan-reviewer` gate at the user's chosen review tier (no forced floor — migrations may use any tier; Deep Dive is the adaptive recommendation given the risk), then present it for user approval (the standard plan workflow).
 4. **Phase 2 (specialist) — implement step 8 + steps 9–10.** On approval, invoke the specialist with the approved plan to implement the step-8 changes, bump the `tcex` pin in `requirements.txt` (step 9), and run `tcex deps` (step 10). Review the `git diff`.
 5. **Step 11 — configuration handoff.** Hand off to `tcex-configuration-specialist` to validate `app_spec.yml` and address any remaining config.
 6. **Out-of-scope discoveries.** If the specialist finds changes outside the approved plan (unexpected patterns, custom code that may be clobbered), it writes findings to a file under `.claude/plans/YYYY-MM-DD/` and stops. Do not instruct it past the plan boundary without new user approval.
@@ -156,7 +164,7 @@ Gate 1 authorizes the destructive mechanical phase; gate 2 (plan approval) gates
 If a request touches both configuration (`app_spec.yml`) and implementation (`app.py`, `app_inputs.py`), the coordination follows two phases:
 
 **Plan phase (sequential, gated):**
-The plan is the shared contract. It must define param names, types, output variable names, and the `tc_action` signature before any implementation begins. Write the plan, offer the `tcex-plan-reviewer` gate (recommended — to a `CLEAN` verdict; the user may opt out per Step 2), get user approval, then proceed.
+The plan is the shared contract. It must define param names, types, output variable names, and the `tc_action` signature before any implementation begins. Write the plan, offer the `tcex-plan-reviewer` gate (recommended — run to the chosen review tier's stopping point; the user may opt out or pick a tier per Step 2), get user approval, then proceed.
 
 **Implementation phase (parallel):**
 Once the plan is approved, all decisions are locked — both specialists can run simultaneously without risk of misalignment. Send both agent invocations in a single message so they execute in parallel:

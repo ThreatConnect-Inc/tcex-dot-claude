@@ -118,27 +118,41 @@ def _bump_program_version(
     return text, new_version
 
 
-def _append_release_notes(text: str, new_version: str, changes: list[str]) -> str:
-    """Add a releaseNotes entry for ``new_version`` (under an existing header or appended)."""
-    note_block = (
-        f'\nreleaseNotes:\n'
-        f"  - version: '{new_version}'\n"
-        f'    notes:\n'
-        f"      - 'Migrated the App to the TcEx 4 framework.'\n"
+# indent of the first sequence item under an existing `releaseNotes:` header
+_RN_ITEM_INDENT_RE = re.compile(r'^releaseNotes:[ \t]*\n([ \t]*)-[ \t]', re.MULTILINE)
+
+
+def _release_note_entry(new_version: str, indent: str) -> str:
+    """Render one releaseNotes item at ``indent`` (spec-tool ``notes``-first order)."""
+    return (
+        f'{indent}- notes:\n'
+        f"{indent}  - 'Migrated the App to the TcEx 4 framework.'\n"
+        f"{indent}  version: '{new_version}'\n"
     )
-    if re.search(r'^releaseNotes:\s*$', text, re.MULTILINE):
+
+
+def _append_release_notes(text: str, new_version: str, changes: list[str]) -> str:
+    """Add a releaseNotes entry for ``new_version`` (under an existing header or appended).
+
+    The new entry is emitted at the **same indentation** as the existing sequence items so it never
+    mixes 0-indent and 2-indent items under one ``releaseNotes:`` key -- mixed indentation is
+    invalid YAML and made ``tcex spec-tool`` fail ("did not find expected key"). When the header has
+    no items yet (or is absent), fall back to spec-tool's canonical 0-indent style.
+    """
+    if re.search(r'^releaseNotes:[ \t]*$', text, re.MULTILINE):
+        item = _RN_ITEM_INDENT_RE.search(text)
+        indent = item.group(1) if item is not None else ''
+        new_entry = _release_note_entry(new_version, indent)
         # prepend the new entry under the existing releaseNotes: header
         text = re.sub(
-            r'^(releaseNotes:\s*\n)',
-            rf"\g<1>  - version: '{new_version}'\n"
-            rf'    notes:\n'
-            rf"      - 'Migrated the App to the TcEx 4 framework.'\n",
+            r'^(releaseNotes:[ \t]*\n)',
+            lambda m: m.group(1) + new_entry,
             text,
             count=1,
             flags=re.MULTILINE,
         )
     else:
-        text = text.rstrip('\n') + '\n' + note_block
+        text = text.rstrip('\n') + '\n' + 'releaseNotes:\n' + _release_note_entry(new_version, '')
     changes.append(f'releaseNotes += {new_version}')
     return text
 

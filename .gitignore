@@ -29,3 +29,12 @@ tmp/
 .claude/*
 !.claude/CLAUDE.md
 /CLAUDE.md
+
+# Share the maintainer tooling skill `tcex-dot-claude-sync` with other template maintainers, while
+# keeping the rest of the local .claude/ working dir (other local skills, agent-memory, plans,
+# settings.local.json, …) ignored. Git requires re-including each parent dir before the leaf, then
+# `.claude/skills/*` re-ignores sibling local skills so ONLY this one is tracked. To share another
+# .claude/ artifact later, add a matching negation here deliberately (allowlist, not blanket).
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/tcex-dot-claude-sync/

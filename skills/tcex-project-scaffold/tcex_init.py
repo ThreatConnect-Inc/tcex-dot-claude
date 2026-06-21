@@ -2,15 +2,22 @@
 """TcEx Project Init — idempotent scaffolding for the per-project files.
 
 When the ``.claude`` template is dropped into a new or existing project, this scaffolds the
-files that are project-specific (not part of the template), creating each **only when it is
-missing**. It never overwrites or edits an existing file, so it is safe to run every session.
+files that are project-specific (not part of the template). With one exception it creates each
+file **only when it is missing** and never overwrites it. The exception is the project-root
+``CLAUDE.md``, which is **kept in sync with** ``.claude/CLAUDE-default.md``: created when
+missing and refreshed when it has drifted from the template (and left as-is when it already
+matches). App-specific content belongs in ``CLAUDE.local.md`` — which is never overwritten — so
+re-syncing a drifted ``CLAUDE.md`` is safe. The script is idempotent and safe to run every
+session.
 
 It reports ``scaffolded`` (bool): True when it created at least one file this run. The
 orchestrator uses that only to decide whether to announce what was just scaffolded — no
-persistent marker is stored.
+persistent marker is stored. A ``CLAUDE.md`` refresh is reported with the ``updated`` status in
+the ``results`` list (it does not by itself set ``scaffolded``).
 
-Actions (each reported as created / exists / skipped):
-    1. CLAUDE.md                    — if missing, copy from .claude/CLAUDE-default.md
+Actions (each reported as created / updated / exists / skipped):
+    1. CLAUDE.md                    — sync to .claude/CLAUDE-default.md (create if missing,
+                                      refresh if drifted, leave as-is if identical)
     2. CLAUDE.local.md              — if missing, create an empty file
     3. .claude/settings.local.json  — if missing, create with ``{}``
     4. .claude/settings.json        — NEVER touched (it is a checked-in template)
@@ -44,11 +51,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 from skill_io import OutputMode, Reporter
 
 CREATED = 'created'
+UPDATED = 'updated'
 EXISTS = 'exists'
 SKIPPED = 'skipped'
 UNTOUCHED = 'untouched'
 
-_ICON = {CREATED: '+', EXISTS: '=', SKIPPED: '!', UNTOUCHED: '-'}
+_ICON = {CREATED: '+', UPDATED: '~', EXISTS: '=', SKIPPED: '!', UNTOUCHED: '-'}
 
 
 def _result(item: str, status: str, detail: str) -> dict[str, str]:
@@ -57,15 +65,20 @@ def _result(item: str, status: str, detail: str) -> dict[str, str]:
 
 
 def scaffold_claude_md(app_dir: Path, claude_dir: Path) -> dict[str, str]:
-    """Copy CLAUDE.md from the template when it is missing."""
+    """Keep CLAUDE.md in sync with the template: create if missing, refresh if drifted."""
     target = app_dir / 'CLAUDE.md'
-    if target.exists():
-        return _result('CLAUDE.md', EXISTS, 'already present; left as-is')
     default = claude_dir / 'CLAUDE-default.md'
     if not default.is_file():
+        if target.exists():
+            return _result('CLAUDE.md', EXISTS, 'present; template missing, left as-is')
         return _result('CLAUDE.md', SKIPPED, f'template not found: {default}')
+    if not target.exists():
+        shutil.copyfile(default, target)
+        return _result('CLAUDE.md', CREATED, f'copied from {default.name}')
+    if target.read_text(encoding='utf-8') == default.read_text(encoding='utf-8'):
+        return _result('CLAUDE.md', EXISTS, 'already matches template')
     shutil.copyfile(default, target)
-    return _result('CLAUDE.md', CREATED, f'copied from {default.name}')
+    return _result('CLAUDE.md', UPDATED, f'refreshed from {default.name} (was out of date)')
 
 
 def scaffold_claude_local(app_dir: Path) -> dict[str, str]:
@@ -109,6 +122,7 @@ def run(app_dir: Path, *, output: OutputMode) -> None:
         report_settings_template(claude_dir),
     ]
     created = [r['item'] for r in results if r['status'] == CREATED]
+    updated = [r['item'] for r in results if r['status'] == UPDATED]
     scaffolded = bool(created)
 
     reporter.rule('TcEx Project Init')
@@ -117,8 +131,13 @@ def run(app_dir: Path, *, output: OutputMode) -> None:
         ['', 'Item', 'Status', 'Detail'],
         [[_ICON.get(r['status'], '?'), r['item'], r['status'], r['detail']] for r in results],
     )
-    if scaffolded:
-        reporter.success('scaffolded=true — created: ' + ', '.join(created))
+    if created:
+        message = 'scaffolded=true — created: ' + ', '.join(created)
+        if updated:
+            message += '; refreshed from template: ' + ', '.join(updated)
+        reporter.success(message)
+    elif updated:
+        reporter.success('scaffolded=false — refreshed from template: ' + ', '.join(updated))
     else:
         reporter.info('scaffolded=false — project scaffold files already present.')
 

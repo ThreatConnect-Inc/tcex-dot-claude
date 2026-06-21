@@ -2,10 +2,12 @@
 
 Guidance for working **on this template** (humans and Claude Code alike). It is committed and
 ships inside the deployed `.claude/` payload as `.claude/CONTRIBUTING.md`, alongside `README.md`
-and `REFERENCE.md` — it is *not* guidance for building a TcEx App and is never auto-loaded into a
-consumer's session (only `CLAUDE.md`/`CLAUDE.local.md` are magic memory filenames). This repo's
-own git-ignored `CLAUDE.md` imports this file (`@CONTRIBUTING.md`) so local Claude sessions pick it
-up; downstream projects do not.
+and `REFERENCE.md` — it is *not* guidance for building a TcEx App. It is pulled into a consumer's
+session indirectly: the committed `.claude/CLAUDE.md` shim (deployed two levels deep) `@`-imports
+it, and Claude *does* auto-load that shim downstream. To keep these authoring notes out of a
+consumer's context, the deployed `settings.json` excludes both the shim and this file via
+`claudeMdExcludes` (see "Local vs. committed config" below). This repo's own git-ignored
+`CLAUDE.md` imports this file (`@CONTRIBUTING.md`) so local Claude sessions pick it up.
 
 ## What this repository is
 
@@ -125,17 +127,23 @@ consumer's app session.
 
 The one committed exception is **`.claude/CLAUDE.md`**, allowed through by a `!.claude/CLAUDE.md`
 negation in `.gitignore`. It is a thin shim that imports this guide (`@../CONTRIBUTING.md`) so a
-teammate cloning *this* repo gets the guidance auto-loaded. It is safe downstream because the
-template installs at `<app>/.claude/`, so the shim lands two levels deep at
-`<app>/.claude/.claude/CLAUDE.md` — which Claude never auto-loads (only one-level `.claude/CLAUDE.md`
-is a memory path).
+teammate cloning *this* repo gets the guidance auto-loaded. **It is NOT inert downstream** (a prior
+assumption, now disproven): the template installs at `<app>/.claude/`, so the shim lands two levels
+deep at `<app>/.claude/.claude/CLAUDE.md`, and Claude *does* auto-load it there — pulling in
+`.claude/CONTRIBUTING.md` via the import. We confirmed this in a deployed app (`Loaded
+.claude/.claude/CLAUDE.md` / `Loaded .claude/CONTRIBUTING.md` at session start). So the shim must be
+suppressed downstream — see `claudeMdExcludes` below.
 
 **Don't try to "clean up" that nesting from the scaffolder.** `tcex-project-scaffold` is
 create-if-missing only; `.claude/` is a tracked clone/submodule, so deleting the file dirties the
-tree and breaks `git pull --ff-only`, and a pull would restore it anyway. The nesting is inert and
-self-documented — leave it.
+tree and breaks `git pull --ff-only`, and a pull would restore it anyway. Leave the file in place
+and rely on `claudeMdExcludes` to keep it out of a consumer's context.
 
-`claudeMdExcludes` in the committed `settings.json` is reserved for shielding consumers from
-vendored `deps/`/`deps_tests/` memory — **not** for policing this shim (the two-level nesting
-already handles that without imposing a broad, override-able exclude on the host). And don't rename
-`CONTRIBUTING.md` to `CLAUDE.md` — the magic name is exactly what we're avoiding.
+`claudeMdExcludes` in the committed `settings.json` shields consumers from memory that must not load
+in their app session: vendored `deps/`/`deps_tests/` `CLAUDE.md` files **and** this template's own
+dev memory — `**/.claude/.claude/CLAUDE.md` (the shim) plus `**/.claude/CONTRIBUTING.md` (its import
+target). Patterns are matched against absolute paths, so the `**/` prefix is required. That
+committed `settings.json` is only active *downstream* — it deploys to `<app>/.claude/settings.json`,
+which Claude reads as the consumer's project settings; a maintainer working in *this* repo uses the
+local (git-ignored) `.claude/settings.json` instead, so the shim still auto-loads here as intended.
+And don't rename `CONTRIBUTING.md` to `CLAUDE.md` — the magic name is exactly what we're avoiding.

@@ -570,6 +570,11 @@ tcex migrate [OPTIONS]
 - **Writes:** Modified `.py` files — **only when `--apply` is given**. By default the command previews the proposed changes and writes nothing.
 - **Unattended/agent path:** `tcex migrate --apply --no-prompt` applies every change without prompting. (With `--apply` alone, each change is confirmed interactively.)
 - Handles import replacements (e.g., `from tcex.decorators` -> `from tcex.app.decorator`).
+  - **Limitation:** only the **module-path** form is rewritten. The **top-level** decorator import
+    `from tcex import OnException, OnSuccess, ReadArg` has no rule — the CLI emits a truncated,
+    invalid `from tcex.app import` line. The `tcex-app-migration` skill's
+    `tcex_fix_decorator_imports.py` repairs this post-migrate (rewrites surviving decorators to
+    `from tcex.app.decorator import …`; flags unmappable ones such as `ReadArg` for step-8).
 - Handles code pattern replacements (e.g., `self.args` -> `self.in_`, `self.tcex.v3.` -> `self.tcex.api.tc.v3.`).
 - Some replacements are file-scoped (only apply in `app.py`).
 - Forward reference analysis uses AST parsing to find string annotations that can be converted to direct references.

@@ -232,10 +232,6 @@ configuration around TcEx App development — nothing more.
 - **Use entirely at your own risk.** You are responsible for reviewing, testing, and validating
   anything produced with this template before relying on it.
 
-This project is **not affiliated with or endorsed by ThreatConnect** (or Anthropic). "TcEx" and
-"ThreatConnect" are the property of their respective owners. AI agents can and do make mistakes —
-always review generated code and configuration yourself.
-
 ---
 
 ## License

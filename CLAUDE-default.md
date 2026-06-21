@@ -42,7 +42,7 @@ This project is set up to expect a local `.venv`. Prefer `.venv/bin/python` (and
 pinned dependencies. If `.venv` is missing, that is a setup gap worth surfacing.
 
 **Exception — orientation/bootstrap scripts.** Stdlib-only scripts that run *before* a
-`.venv` can exist (e.g. `tcex_init.py` and `tcex_briefing.py`, which run at session start)
+`.venv` can exist (e.g. `tcex_init.py` and `tcex_status.py`, which run at session start)
 are launched with `python3` directly. They have no project dependencies, and preferring
 `.venv` for the very scripts that run before the venv is created is backwards.
 
@@ -54,7 +54,7 @@ exists, a bare `python`/`python3` that runs project code is blocked in favor of
 ## Paths in Skills and Agent Files
 
 The agent's working directory is always the **project root**, so reference files with
-**relative paths** (`app.py`, `.claude/skills/.../tcex_briefing.py`) in skill/agent
+**relative paths** (`app.py`, `.claude/skills/.../tcex_status.py`) in skill/agent
 instructions and Bash commands. `$CLAUDE_PROJECT_DIR` is reliable **only inside hooks** (it
 is empty in normal Bash tool calls), so do not use it elsewhere. The `Read`/`Edit`/`Write`
 tools take absolute paths by contract — the agent derives those from the project root; there
@@ -66,7 +66,7 @@ file tools' absolute-path requirement).
 Startup lives in the **`tcex-session-start`** skill (the orchestrator's `initialPrompt` just
 invokes it; it can also be re-run on demand). It is **stateless** and user-driven: it
 silently runs `tcex-project-scaffold` (idempotent scaffolder; reports `scaffolded`), then presents
-a single multi-select prompt — **Overview / Briefing / Setup** — and runs the chosen actions
+a single multi-select prompt — **Overview / Project status / Setup** — and runs the chosen actions
 in canonical order before asking what to work on. The prompt uses `AskUserQuestion`
 (multi-select) when available (options render unchecked — the tool has no pre-selected
 default), falling back to a typed-numbers prompt (e.g. when running as a sub-agent).
@@ -105,9 +105,10 @@ User Request
 
 For plan-required work the orchestrator runs Discovery (`AskUserQuestion`) when warranted,
 writes the plan to `.claude/plans/YYYY-MM-DD/`, then has `tcex-plan-reviewer` adversarially
-review it (severity-graded findings, iterate to convergence) **before** presenting it for
-approval. Plans carry `## Acceptance Criteria` + `## Human Acceptance Criteria`, verified and
-checked off after implementation.
+review it (severity-graded findings) at a user-chosen depth — **Skip**, **Quick** (single pass),
+**Normal** (≤ 2 rounds), or **Deep Dive** (iterate toward `CLEAN`, ≤ 5 rounds) — **before**
+presenting it for approval. Plans carry `## Acceptance Criteria` + `## Human Acceptance Criteria`,
+verified and checked off after implementation.
 
 ### Routing Guide
 

@@ -42,6 +42,7 @@ this directory.
 | `tcex-project-status` | `tcex_briefing.py` | **bootstrap (pre-venv, stdlib + argparse)** |
 | `tcex-app-configuration` | `tcex_validate.py` | typer + rich |
 | `tcex-app-release-check` | `tcex_release_check.py` | typer + rich |
+| `tcex-check-self-serve` | `tcex_check_self_serve.py` | typer + rich |
 | `tcex-app-migration` | `tcex_migrate_run.py`, `tcex_bootstrap_app_spec.py`, `tcex_bump_versions.py`, `tcex_regen_config.py`, `tcex_cleanup_legacy.py`, `tcex_bump_requirements.py` | typer + rich |
 
 When you add a new skill script, import `skill_io` the same way and add it to this table.

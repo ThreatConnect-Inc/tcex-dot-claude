@@ -6,7 +6,7 @@
 # pointing the agent at `.venv/bin/python`. It does NOT interfere with the bootstrap phase.
 #
 # Allow (exit 0) when ANY of:
-#   1. The command references an orientation script (tcex_init.py / tcex_briefing.py).
+#   1. The command references an orientation script (tcex_init.py / tcex_status.py).
 #   2. The command uses `uv run ...` (uv manages its own environment).
 #   3. No `.venv/bin/python` exists yet — bootstrap phase; python3 is the only option.
 #   4. A bare interpreter is only doing a version/help check (no code execution).
@@ -34,7 +34,7 @@ project_dir="${CLAUDE_PROJECT_DIR:-${payload_cwd:-$PWD}}"
 
 # (1) Orientation/bootstrap scripts always use python3 by design.
 case "$cmd" in
-  *tcex_init.py*|*tcex_briefing.py*) exit 0 ;;
+  *tcex_init.py*|*tcex_status.py*) exit 0 ;;
 esac
 
 # (2) `uv run ...` — uv manages its own environment.
@@ -58,7 +58,7 @@ while IFS= read -r seg; do
   # ...and actually run code (a .py file, -m module, or -c snippet).
   if printf '%s' "$seg" | grep -Eq '([^[:space:]]+\.py([[:space:]]|$)|[[:space:]]-m[[:space:]]|[[:space:]]-c[[:space:]])'; then
     printf '%s\n' \
-      'Blocked: a local .venv exists, so use `.venv/bin/python` (and `.venv/bin/<tool>` such as ruff/pytest/ty/tcex) instead of bare `python3`/`python` for project work — see CLAUDE.md -> Running Project Scripts. Only the stdlib-only startup scripts tcex_init.py and tcex_briefing.py stay on python3. Re-run this command with `.venv/bin/python` in place of `python3`/`python`.' >&2
+      'Blocked: a local .venv exists, so use `.venv/bin/python` (and `.venv/bin/<tool>` such as ruff/pytest/ty/tcex) instead of bare `python3`/`python` for project work — see CLAUDE.md -> Running Project Scripts. Only the stdlib-only startup scripts tcex_init.py and tcex_status.py stay on python3. Re-run this command with `.venv/bin/python` in place of `python3`/`python`.' >&2
     exit 2
   fi
 done <<<"$segments"

@@ -1,6 +1,8 @@
 {
   "agent": "tcex-orchestrator",
   "claudeMdExcludes": [
+    "**/.claude/.claude/CLAUDE.md",
+    "**/.claude/CONTRIBUTING.md",
     "**/deps/**/CLAUDE.md",
     "**/deps_tests/**/CLAUDE.md"
   ],
@@ -8,32 +10,36 @@
     "PYTHONPATH": "deps:deps_tests"
   },
   "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/enforce-venv.sh\"",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-generated-config.sh\"",
+            "type": "command"
+          },
+          {
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-fixture-secrets.sh\"",
+            "type": "command"
+          }
+        ],
+        "matcher": "Write|Edit|MultiEdit"
+      }
+    ],
     "SessionStart": [
       {
         "hooks": [
           {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh\""
-          }
-        ]
-      }
-    ],
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/enforce-venv.sh\""
-          }
-        ]
-      },
-      {
-        "matcher": "Write|Edit|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-generated-config.sh\""
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh\"",
+            "type": "command"
           }
         ]
       }
@@ -44,10 +50,36 @@
       "Bash(.venv/bin/tcex spec-tool:*)",
       "Bash(.venv/bin/ruff check *)",
       "Bash(.venv/bin/ruff format *)",
-      "Bash(.venv/bin/python .claude/skills/**/*.py:*)",
-      "Bash(python3 .claude/skills/**/*.py:*)",
+      "Bash(.venv/bin/python .claude/skills/*)",
+      "Bash(python3 .claude/skills/*)",
       "Bash(uv pip install 'tcex-cli>=1.0.0,<2.0.0' ruff bandit pytest ty)",
       "Bash(uv venv --python 3.11)"
+    ],
+    "deny": [
+      "Bash(cat *.env*)",
+      "Bash(head *.env*)",
+      "Bash(tail *.env*)",
+      "Bash(less *.env*)",
+      "Bash(more *.env*)",
+      "Bash(nl *.env*)",
+      "Bash(grep *.env*)",
+      "Bash(sed *.env*)",
+      "Bash(awk *.env*)",
+      "Bash(xxd *.env*)",
+      "Bash(od *.env*)",
+      "Bash(strings *.env*)",
+      "Bash(source *.env*)",
+      "Bash(dotenv *.env*)",
+      "Read(**/__pycache__/**)",
+      "Read(.cspell/**)",
+      "Read(.env*)",
+      "Read(**/.env*)",
+      "Read(.history/**)",
+      "Read(.pytest_cache/**)",
+      "Read(.ruff_cache/**)",
+      "Read(.vscode/**)",
+      "Read(local-*)",
+      "Read(target/**)"
     ]
   }
 }

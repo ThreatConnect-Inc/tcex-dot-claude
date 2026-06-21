@@ -61,6 +61,14 @@ What "actionable" means, by error class:
 - **External API error** — passing through the SDK's message is fine; it is already specific.
 - **Unexpected / internal error** — generic is acceptable *only* if the traceback is logged.
 
+**User-action message format (PASS shape).** A user-addressable message rates **PASS** when it
+follows the self-service convention in `.claude/references/code/python/coding-standards.md` →
+*Error Handling → User-facing error messages*. The verbatim prefix is
+`[USER ACTION REQUIRED] An error occurred that could be a configuration issue: Validate …`,
+surfaced at error severity (exit 1, never a warning), directive "Validate …" phrasing (no
+"Please"), naming the quoted UI input and value.
+Internal / non-user-addressable errors do **not** carry the prefix (keep generic + `log.exception`).
+
 ---
 
 ## Step 3 — Resolve the exception anti-patterns

@@ -24,7 +24,7 @@ migration specialist hands back to the orchestrator for planning.
 | 3 | Versions + release notes in `app_spec.yml` | Specialist (phase 1) | `tcex_bump_versions.py` |
 | 4 | Regenerate config (`tcex spec-tool`) | Specialist (phase 1) | `tcex_regen_config.py` |
 | 5 | `tcex update … --no-prompt` (template files) | Specialist (phase 1) | driver (bare CLI) |
-| 6 | `tcex migrate --apply --no-prompt` (code) | Specialist (phase 1) | driver (bare CLI) |
+| 6 | `tcex migrate --apply --no-prompt` (code) + decorator-import fixup | Specialist (phase 1) | driver (bare CLI) + `tcex_fix_decorator_imports.py` |
 | 7 | Remove legacy files | Specialist (phase 1) | `tcex_cleanup_legacy.py` |
 | 8 | **Audit → plan → implement** (cast, deprecated, imports, AST, typing, docstrings) | Specialist audit → Orchestrator plan → Specialist implement | — (judgment) |
 | 9 | Pin `tcex` in `requirements.txt` → `>=4.0.0,<4.1.0` | Specialist (phase 2) | `tcex_bump_requirements.py` |
@@ -43,6 +43,7 @@ Run each with the project interpreter (`.venv/bin/python …`). All accept `--ap
 | `tcex_bootstrap_app_spec.py` | 2 | Ensures `app_spec.yml` exists: no-op if present; else rename legacy `app.yaml`/`app.yml`; else `tcex spec-tool --app-spec --overwrite`; else hard error. |
 | `tcex_bump_versions.py` | 3 | Targeted line-anchored edits to `app_spec.yml`: `languageVersion: '3.11'`, `sdkVersion: '4.0.0'` (inserted if absent), patch-bump `programVersion`, append a `releaseNotes` entry. |
 | `tcex_regen_config.py` | 4 | Runs `tcex spec-tool --overwrite --install-json --readme-md --tcex-json` (+`--layout-json` for playbook/trigger apps). Never `--app-input`. |
+| `tcex_fix_decorator_imports.py` | 6 | **Post-`tcex migrate`.** Repairs decorator imports the CLI can't translate (top-level `from tcex import …`): rewrites the surviving decorators to `from tcex.app.decorator import …`, flags unmappable ones for step-8. Preview by default; `--apply` to write. |
 | `tcex_cleanup_legacy.py` | 7 | Removes the frozen legacy set (see below). Preview by default; `--apply` to delete. |
 | `tcex_bump_requirements.py` | 9 | Pins the `tcex` line in `requirements.txt` to `tcex>=4.0.0,<4.1.0` **and** removes any `requirements.lock` so `tcex deps` resolves fresh. |
 
@@ -73,6 +74,23 @@ etc.) and rewrites TcEx 2/3 imports, method calls, and typing forward references
 There is no separate regex script — the CLI is the single source of truth for pattern
 replacement. The dangling-import and any-missed-pattern checks happen in the step-8 audit.
 
+### Decorator imports — the one post-`tcex migrate` fixup (`tcex_fix_decorator_imports.py`)
+
+`tcex migrate` only rewrites the **module-path** decorator-import form
+(`from tcex.decorators` → `from tcex.app.decorator`, per `tcex-cli.md`). A TcEx 2 app that imports
+decorators from the **top-level package** — `from tcex import OnException, OnSuccess, ReadArg` — has
+no rule, so the CLI emits a **truncated, invalid** line (`from tcex.app import`) that fails the
+post-step-6 `py_compile` checkpoint and dead-ends the driver. The fixup runs immediately after
+`tcex migrate` and before that checkpoint to close the gap:
+
+- **Translatable** decorators (TcEx 4 still ships them at `tcex.app.decorator`:
+  `Benchmark, Debug, FailOnOutput, OnException, OnSuccess, Output`) → rewritten to
+  `from tcex.app.decorator import …` (or the line is removed if none survive).
+- **Unmappable** decorators (`ReadArg` and other TcEx 2-only decorators — no TcEx 4 equivalent) →
+  **flagged**, not removed. The repaired import makes `py_compile` (a syntax-only gate) pass while
+  the unmappable decorators remain referenced; **removing them and re-expressing their behavior as
+  Pydantic input access is step-8** (see below).
+
 ## Hard prerequisites baked into the scripts (the "why")
 
 These are load-bearing — do not drop them when the flow evolves:
@@ -95,6 +113,8 @@ These require the migration specialist's judgment after the driver runs:
 - Creating `app_inputs.py` with Pydantic `BaseModel` classes (one model per `tc_action`)
 - Adding the `cast('ModelClass', self.in_)` pattern to every action method
 - Removing deprecated TcEx 2.x methods (`read_indicator_values()`, etc.)
+- **Removing unmappable decorators** (`@ReadArg`, etc.) that `tcex_fix_decorator_imports.py` flagged
+  (step 6) and re-expressing their behavior as Pydantic input access / explicit validation
 - Resolving dangling legacy imports (`app_lib`/`args`) flagged by the `py_compile` checkpoint
 - Typing-hint and docstring accuracy; AST/forward-reference cleanup
 - Note: `args.py` is intentionally **not** auto-deleted — a leftover is surfaced for review.

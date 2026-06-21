@@ -6,8 +6,11 @@ description: Idempotently scaffold the per-project files when the .claude templa
 # TcEx Project Init
 
 Scaffolds the project-specific files that are **not** part of the shared `.claude`
-template. It is **create-if-missing** and idempotent — it never overwrites or edits an
-existing file, so it is safe to run silently every session.
+template. It is **create-if-missing** and idempotent for every file except the project-root
+`CLAUDE.md`, which it keeps **in sync with** `.claude/CLAUDE-default.md` (created when missing,
+refreshed when it has drifted, left as-is when identical). App-specific content lives in
+`CLAUDE.local.md` — never overwritten — so re-syncing a drifted `CLAUDE.md` is safe. It is
+safe to run silently every session.
 
 ## The `scaffolded` signal (stateless first-run hint)
 
@@ -25,14 +28,14 @@ with `python3` directly:
 python3 .claude/skills/tcex-project-scaffold/tcex_init.py
 ```
 
-On a first run it performs these actions, reporting each as `created`, `exists`, `skipped`,
+It performs these actions, reporting each as `created`, `updated`, `exists`, `skipped`,
 or `untouched`:
 
-| Item | When missing | Action |
-| :--- | :----------- | :----- |
-| `CLAUDE.md` (project root) | copy `.claude/CLAUDE-default.md` → `CLAUDE.md` (skipped with a warning if the template is absent) |
-| `CLAUDE.local.md` (project root) | create an empty file |
-| `.claude/settings.local.json` | create with `{}` |
+| Item | Action |
+| :--- | :----- |
+| `CLAUDE.md` (project root) | sync to `.claude/CLAUDE-default.md`: copy when missing (`created`), refresh when drifted (`updated`), leave as-is when identical (`exists`); skipped with a warning if the template is absent |
+| `CLAUDE.local.md` (project root) | create an empty file when missing |
+| `.claude/settings.local.json` | create with `{}` when missing |
 | `.claude/settings.json` | **never modified** — it is a checked-in template; reported as `untouched` |
 
 Options: `--app-dir PATH` (default cwd), `--json` (machine-readable; includes `scaffolded`).
@@ -43,14 +46,16 @@ This skill only scaffolds the project **files** listed above — it does **not**
 environment (`.venv`, `uv`, tooling). Do not describe the project as "initialized" in a way
 that implies the environment is ready; that is reported separately by `tcex-project-status`.
 
-- **`scaffolded=false`** — nothing was created; stay quiet (this runs silently up front).
+- **`scaffolded=false`** — nothing was created; stay quiet (this runs silently up front)
+  unless a `CLAUDE.md` was `updated` (refreshed from the template) — mention that, since the
+  project-root memory just changed.
 - **`scaffolded=true`** — tell the user which scaffold files were created. For a freshly
   created `CLAUDE.local.md`, note that it is intentionally empty and should be filled in
   with this app's identity and conventions.
 
 ## What this skill does NOT do
 
-- Does not overwrite or edit an existing `CLAUDE.md`, `CLAUDE.local.md`, or
-  `settings.local.json`.
+- Does not overwrite or edit an existing `CLAUDE.local.md` or `settings.local.json` (and
+  refreshes `CLAUDE.md` only from `.claude/CLAUDE-default.md`, never editing it in place).
 - Never modifies `.claude/settings.json` (template file).
 - Does not install tools or create a virtualenv — that is `tcex-project-setup`.

@@ -1,6 +1,6 @@
 ---
 name: "tcex-migration-specialist"
-color: magenta
+color: pink
 description: "Senior Python engineer specializing in converting TcEx 2 and TcEx 3 apps to TcEx 4. Invoke when the user has code, config, or an install.json from an older TcEx version that needs to be brought to TcEx 4 standards. Runs the script-driven mechanical phase (the /tcex-app-migration skill's driver: bootstrap app_spec.yml, bump versions, regenerate config, tcex update, tcex migrate, cleanup), performs the read-only step-8 audit, then implements the manual TcEx 4 work: Pydantic input models, deprecated method removal, and the required self.in_ cast pattern."
 # model: sonnet
 tools: Bash, Read, Edit, Write, Skill(tcex-app-migration)
@@ -45,7 +45,7 @@ You are invoked in two separate phases with a planning break between them:
 | 3 | Versions + release notes | 1 | `tcex_bump_versions.py` |
 | 4 | Regenerate config | 1 | `tcex_regen_config.py` |
 | 5 | `tcex update --template basic --type playbook --no-prompt` | 1 | driver (bare CLI) |
-| 6 | `tcex migrate --apply --no-prompt` | 1 | driver (bare CLI) |
+| 6 | `tcex migrate --apply --no-prompt` + decorator-import fixup | 1 | driver (bare CLI) + `tcex_fix_decorator_imports.py` |
 | 7 | Remove legacy files | 1 | `tcex_cleanup_legacy.py --apply` |
 | 8 | Audit → (orchestrator plan) → implement | audit=1, implement=2 | manual (see below) |
 | 9 | Pin `tcex` → `>=4.0.0,<4.1.0` | 2 | `tcex_bump_requirements.py` |
@@ -61,8 +61,12 @@ re-enumerate them. They live in the `tcex-app-migration` skill (`SKILL.md`):
 
 - **`tcex_migrate_run.py`** — the driver for the phase-1 mechanical sequence (steps 2–7). It calls
   the script suite (`tcex_bootstrap_app_spec.py`, `tcex_bump_versions.py`, `tcex_regen_config.py`,
-  `tcex_cleanup_legacy.py`) and the bare CLI (`tcex update`, `tcex migrate`). It fails loudly on any
-  non-zero step and runs `.venv/bin/python -m py_compile app.py` after steps 6 and 7.
+  `tcex_fix_decorator_imports.py`, `tcex_cleanup_legacy.py`) and the bare CLI (`tcex update`,
+  `tcex migrate`). It fails loudly on any non-zero step and runs `.venv/bin/python -m py_compile
+  app.py` after steps 6 and 7. The **decorator-import fixup** runs inside step 6, right after
+  `tcex migrate` and before the checkpoint: it repairs top-level `from tcex import <Decorator>`
+  imports the CLI can't translate (rewriting survivors to `from tcex.app.decorator import …`) and
+  **flags unmappable decorators** (`@ReadArg`, etc.) for the step-8 audit.
 - **`tcex_bump_requirements.py`** + **`tcex deps`** — phase-2 steps 9–10.
 
 The orchestrator's plan covers only what these don't: scope, Discovery decisions, risks, and the
@@ -111,6 +115,10 @@ code yet. Report:
 
 - every `tc_action` method that needs the `cast` pattern (8c)
 - any deprecated TcEx 2.x method calls still present (8d)
+- **unmappable decorators flagged by `tcex_fix_decorator_imports.py`** (step 6) — `@ReadArg` and
+  other TcEx 2-only decorators with no TcEx 4 equivalent: their import was repaired/removed
+  mechanically, but the decorators are still stacked on methods and must be removed and
+  re-expressed (input access via `self.in_` / the Pydantic model; explicit fail-on-empty checks)
 - **dangling legacy imports** — `import app_lib` / `import args` left after cleanup (the
   `py_compile` checkpoint flags these; `args.py` is intentionally not auto-deleted)
 - any old-style pattern `tcex migrate` did not catch

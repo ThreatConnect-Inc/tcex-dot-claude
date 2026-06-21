@@ -3,6 +3,25 @@
     "DeprecationModel": {
       "description": "Model definition for install_json.deprecation",
       "properties": {
+        "confidenceAmount": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The amount the confidence should be reduced by.",
+          "title": "Confidenceamount"
+        },
+        "deleteAtMinimum": {
+          "default": false,
+          "description": "If true, the indicator will be deleted at the minimum confidence.",
+          "title": "Deleteatminimum",
+          "type": "boolean"
+        },
         "indicatorType": {
           "anyOf": [
             {
@@ -28,25 +47,6 @@
           "default": null,
           "description": "The frequency the deprecation rule should run.",
           "title": "Intervaldays"
-        },
-        "confidenceAmount": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "The amount the confidence should be reduced by.",
-          "title": "Confidenceamount"
-        },
-        "deleteAtMinimum": {
-          "default": false,
-          "description": "If true, the indicator will be deleted at the minimum confidence.",
-          "title": "Deleteatminimum",
-          "type": "boolean"
         },
         "percentage": {
           "default": false,
@@ -123,6 +123,10 @@
           "title": "Indicatorlimit",
           "type": "integer"
         },
+        "job": {
+          "$ref": "#/$defs/JobJsonCommonModel",
+          "description": ""
+        },
         "jobFile": {
           "description": "Optional property that provides the name of the JSON file that is used to set up and run the Job that pulls in content from the feed.",
           "title": "Jobfile",
@@ -142,10 +146,6 @@
           "description": "Optional property that provides the name of the source in which the feed's content will be created.",
           "title": "Sourcename",
           "type": "string"
-        },
-        "job": {
-          "$ref": "#/$defs/JobJsonCommonModel",
-          "description": ""
         }
       },
       "required": [
@@ -370,6 +370,12 @@
     "OutputVariablesSpecModel": {
       "description": "Model definition for app_spec.outputs.output_variables.",
       "properties": {
+        "disabled": {
+          "default": false,
+          "description": "If True, the output will not be included in ij/lj files.",
+          "title": "Disabled",
+          "type": "boolean"
+        },
         "encrypt": {
           "default": false,
           "description": "",
@@ -413,12 +419,6 @@
           "description": "The output variable type (e.g., String, TCEntity, etc).",
           "title": "Type",
           "type": "string"
-        },
-        "disabled": {
-          "default": false,
-          "description": "If True, the output will not be included in ij/lj files.",
-          "title": "Disabled",
-          "type": "boolean"
         }
       },
       "required": [
@@ -496,6 +496,32 @@
           "default": null,
           "description": "Optional property that is the default value for an App input parameter.",
           "title": "Default"
+        },
+        "disabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "description": "If True, the parameter will not be included in ij/lj files.",
+          "title": "Disabled"
+        },
+        "display": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The display clause from the layout.json file.",
+          "title": "Display"
         },
         "encrypt": {
           "default": false,
@@ -625,32 +651,6 @@
           "default": null,
           "description": "Optional property for Playbook Apps to control the height of the display in the input parameter, and it expects an integer value. A value of 1 is default (and will show a text input element) and anything greater than 1 displays a textarea input when editing the Playbook App in ThreatConnect.",
           "title": "Viewrows"
-        },
-        "display": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "The display clause from the layout.json file.",
-          "title": "Display"
-        },
-        "disabled": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": false,
-          "description": "If True, the parameter will not be included in ij/lj files.",
-          "title": "Disabled"
         }
       },
       "required": [
@@ -742,11 +742,6 @@
     "SectionsModel": {
       "description": "Model definition for app_spec.sections.",
       "properties": {
-        "sectionName": {
-          "description": "The name of the section.",
-          "title": "Sectionname",
-          "type": "string"
-        },
         "params": {
           "description": "A list of input parameter data.",
           "items": {
@@ -754,6 +749,11 @@
           },
           "title": "Params",
           "type": "array"
+        },
+        "sectionName": {
+          "description": "The name of the section.",
+          "title": "Sectionname",
+          "type": "string"
         }
       },
       "required": [
@@ -880,6 +880,22 @@
       "title": "Features",
       "type": "array"
     },
+    "internalNotes": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Internal notes for the App.",
+      "title": "Internalnotes"
+    },
     "labels": {
       "anyOf": [
         {
@@ -923,52 +939,6 @@
       "default": null,
       "description": "Optional property available in Playbook Apps while configuring App inputs in the UI. This is the top level not of the App and should describe the functionality and use cases of the App.",
       "title": "Note"
-    },
-    "programLanguage": {
-      "description": "Required property describing the language runtime environment used by the ThreatConnect Job Executor. It is relevant for Apps that run on the Job Execution Engine (Python and Java Apps) and can be set to NONE for Spaces Apps.",
-      "title": "Programlanguage",
-      "type": "string"
-    },
-    "programMain": {
-      "description": "Required property providing the entry point into the App. For Python Apps, it is the name of the .py file (or exclude the extension if running it as a module). For Java Apps, it is the main class the Job Execution Engine should use when calling the App using the Java Runtime Environment.",
-      "title": "Programmain",
-      "type": "string"
-    },
-    "programVersion": {
-      "description": "Required property providing the version number for the App that will be displayed in the Installed Apps section available to a System Administrator. ThreatConnect recommends the use of semantic versioning (e.g., 1.0.1).",
-      "title": "Programversion",
-      "type": "string"
-    },
-    "runtimeLevel": {
-      "description": "The type for the App (e.g., Playbook, Organization, etc).",
-      "title": "Runtimelevel",
-      "type": "string"
-    },
-    "service": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ServiceModel"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "description": ""
-    },
-    "sdkVersion": {
-      "anyOf": [
-        {
-          "description": "Semantic version string (e.g., \"1.0.0\")",
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "description": "The version of the SDK (TcEx). This value is used by the Core platform to control behavior in App Builder.",
-      "title": "Sdkversion"
     },
     "notePerAction": {
       "anyOf": [
@@ -1052,21 +1022,20 @@
       "default": null,
       "description": "The playbook section of the install.json."
     },
-    "internalNotes": {
-      "anyOf": [
-        {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "description": "Internal notes for the App.",
-      "title": "Internalnotes"
+    "programLanguage": {
+      "description": "Required property describing the language runtime environment used by the ThreatConnect Job Executor. It is relevant for Apps that run on the Job Execution Engine (Python and Java Apps) and can be set to NONE for Spaces Apps.",
+      "title": "Programlanguage",
+      "type": "string"
+    },
+    "programMain": {
+      "description": "Required property providing the entry point into the App. For Python Apps, it is the name of the .py file (or exclude the extension if running it as a module). For Java Apps, it is the main class the Job Execution Engine should use when calling the App using the Java Runtime Environment.",
+      "title": "Programmain",
+      "type": "string"
+    },
+    "programVersion": {
+      "description": "Required property providing the version number for the App that will be displayed in the Installed Apps section available to a System Administrator. ThreatConnect recommends the use of semantic versioning (e.g., 1.0.1).",
+      "title": "Programversion",
+      "type": "string"
     },
     "releaseNotes": {
       "description": "The release notes for the App.",
@@ -1076,10 +1045,29 @@
       "title": "Releasenotes",
       "type": "array"
     },
+    "runtimeLevel": {
+      "description": "The type for the App (e.g., Playbook, Organization, etc).",
+      "title": "Runtimelevel",
+      "type": "string"
+    },
     "schemaVersion": {
       "description": "The version of the App Spec schema.",
       "title": "Schemaversion",
       "type": "string"
+    },
+    "sdkVersion": {
+      "anyOf": [
+        {
+          "description": "Semantic version string (e.g., \"1.0.0\")",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The version of the SDK (TcEx). This value is used by the Core platform to control behavior in App Builder.",
+      "title": "Sdkversion"
     },
     "sections": {
       "description": "Layout sections for an App including params.",
@@ -1088,6 +1076,18 @@
       },
       "title": "Sections",
       "type": "array"
+    },
+    "service": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ServiceModel"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": ""
     },
     "serviceDetails": {
       "anyOf": [

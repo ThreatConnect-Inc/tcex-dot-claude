@@ -1,21 +1,21 @@
 ---
 name: tcex-project-status
-description: Status briefing for the current TcEx app project. Runs a script that reports the app version, Python version, TcEx version, and validates git-branch sync (flagging when work is not on the develop branch). Invoke at the start of a session, after onboarding, or whenever the user asks for project status, "where are we", or a health/orientation check.
+description: Project status check for the current TcEx app project. Runs a script that reports the app version, Python version, TcEx version, and validates git-branch sync (flagging when work is not on the develop branch). Invoke at the start of a session, after onboarding, or whenever the user asks for project status, "where are we", or a health/orientation check.
 ---
 
-# TcEx Project Briefing
+# TcEx Project Status
 
 Produces a consistent current-project status snapshot. The facts are gathered by a script
 so the output is identical every session and across TcEx 2/3/4 apps.
 
-## Step 1 — Run the briefing script
+## Step 1 — Run the status script
 
 This is a stdlib-only orientation script that may run before a `.venv` exists, so launch it
 with `python3` directly (it probes `.venv` itself to report versions). Pass `--fetch` at
 session start so the upstream-changes check is fresh:
 
 ```bash
-python3 .claude/skills/tcex-project-status/tcex_briefing.py --fetch
+python3 .claude/skills/tcex-project-status/tcex_status.py --fetch
 ```
 
 The script reports several things and prints a structured dashboard:
@@ -40,7 +40,7 @@ Useful options:
 - `--json` — machine-readable output (Git result includes `fetched`).
 - `--app-dir <path>` — run against another app directory.
 
-The briefing is **informational** — it always exits `0`, never pushes, pulls, or switches
+The status check is **informational** — it always exits `0`, never pushes, pulls, or switches
 branches, and only fetches (read-only) when `--fetch` is passed.
 
 ## Step 2 — Relay the verdict and act on it
@@ -77,7 +77,7 @@ use plain labels with the *why* in the description:
 
 1. **Set up the environment** *(Recommended; when `.venv`/`uv`/toolchain WARN)* — run the
    `tcex-project-setup` skill (confirmation-gated install). Never auto-create the venv or
-   install anything from the briefing itself.
+   install anything from the status check itself.
 2. **Switch to `develop`** *(when not on `develop`)* — run `git switch develop`.
 3. **Pull upstream changes** *(when behind `origin/<branch>`)* — new upstream commits; if the
    line was flagged stale (fetch failed/offline), say so, as it may be out of date.

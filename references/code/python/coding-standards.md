@@ -116,6 +116,40 @@ def process_batch(
 - **Always use `log.exception` inside `except` blocks** — never `log.error`, `log.warning`, or `log.debug`. `log.exception` automatically appends the full traceback, which is required for post-mortem debugging. This applies even when the exception is "expected" or handled locally without re-raising.
 - **Never use `try/except/pass`** — silent suppression hides failures and makes bugs impossible to trace. When suppressing an exception is genuinely necessary, use `contextlib.suppress()` instead so the intent is explicit and reviewable.
 
+### User-facing error messages — self-service convention
+
+This governs the **user-facing message** an app surfaces (e.g. `self.tcex.exit.exit(1, msg)`), which
+is a separate concern from the in-`except` logging rule above: the user-facing message follows this
+convention **and** the block still calls `log.exception` to capture the traceback. The two are
+complementary — the prefix below does **not** mean "use `log.error`".
+
+When a failure is something the **user** controls — bad input, malformed data, a missing field, a
+wrong URL/path, an auth/credential/config problem — the message must let them fix it without
+contacting support:
+
+- **Prefix, verbatim:** `[USER ACTION REQUIRED] An error occurred that could be a configuration issue: Validate ` followed by the concrete thing to validate.
+- **Surface at error severity** — exit code 1 via the app's exit mechanism. Never downgrade a
+  user-addressable failure to a warning; operators ignore warnings.
+- **Directive "Validate …" phrasing; no "Please"** — this is a technical feature, not conversational.
+- **Name the input and value** — quote the ThreatConnect UI label (e.g. `'Vault URL'`, `'Vault Token'`)
+  and include the offending value where available. State only causes the code can actually
+  distinguish (narrow a broad `except` first, or keep the validation target general).
+- **Boundary — internal / non-user-addressable errors do NOT use this prefix.** Keep a generic
+  user message and log the traceback via `log.exception`.
+
+```python
+# Good — user-addressable: actionable exit message + traceback captured
+try:
+    client = hvac.Client(url=in_.vault_url, token=in_.vault_token.value)
+except hvac.exceptions.Forbidden:
+    self.tcex.log.exception('action=vault_connect, status=forbidden')
+    self.tcex.exit.exit(
+        1,
+        "[USER ACTION REQUIRED] An error occurred that could be a configuration issue: "
+        f"Validate the 'Vault Token' input grants access to \"{in_.vault_url}\".",
+    )
+```
+
 ```python
 # Good — traceback is captured; re-raising after logging
 try:

@@ -46,6 +46,7 @@ Layout as **deployed** into a TcEx App project (this repo's root *is* the `.clau
 │   ├── tcex-app-configuration/      # Config authoring, validation, spec-tool workflow
 │   ├── tcex-app-migration/          # TcEx 2/3 → 4 script-driven mechanical phase
 │   ├── tcex-app-release-check/      # Release-readiness audit (mechanical + judgment)
+│   ├── tcex-check-self-serve/       # On-demand caught-exception self-serviceability audit
 │   ├── tcex-overview/               # Orchestrator intro / capabilities
 │   ├── tcex-project-scaffold/       # Create-if-missing per-project files
 │   ├── tcex-project-setup/          # Gated environment bootstrap (uv, .venv, tools)
@@ -158,7 +159,9 @@ Audits the app before a release is cut. Runs the `/tcex-app-release-check` skill
 
 **Judgment checks (agent):** exit-message actionability (can a user self-service from it?), `notePerAction` and `note` quality, version/release-note alignment, `deprecatesApps`, label coverage, `appId` validity — the 11-item `app_spec.yml` semantic checklist.
 
-**Primary references:** `skills/tcex-app-release-check/`, `skills/tcex-app-configuration/app_spec_reference.md`, `references/code/python/coding-standards.md`
+It also owns **`/tcex-check-self-serve`** — an on-demand deep-dive (not tied to a release) that inventories every caught exception and helps recommend more self-serviceable error messages, writing a gated remediation plan.
+
+**Primary references:** `skills/tcex-app-release-check/`, `skills/tcex-check-self-serve/`, `skills/tcex-app-configuration/app_spec_reference.md`, `references/code/python/coding-standards.md`
 
 ---
 
@@ -256,6 +259,28 @@ Release-readiness audit. Splits the review into a mechanical layer (a script) an
 
 ---
 
+### `/tcex-check-self-serve`
+
+**Location:** `skills/tcex-check-self-serve/`
+
+On-demand deep-dive (owned by the `release-review-specialist`, **not** tied to a release) that audits caught exceptions for user self-serviceability. Two layers like release-check: a script surfaces facts; the agent judges.
+
+**`tcex_check_self_serve.py` — caught-exception inventory script:** walks the app's `.py` files (reusing release-check's skip set), inventories every `except` clause keyed per-clause, and records for each: the `except_type` (specific/broad/bare), the surfaced `messages` (each `literal` or `<dynamic: …>`, with one-hop resolution of a local string assigned earlier in the same block), `logs_traceback`, a `guard_hint` (remote-ingestion / input-validation / internal), and a generic-message triage flag (generic prefix **and** no remediation noun).
+
+```bash
+# Run the inventory
+.venv/bin/python .claude/skills/tcex-check-self-serve/tcex_check_self_serve.py
+
+# Machine-readable output / external app
+.venv/bin/python .claude/skills/tcex-check-self-serve/tcex_check_self_serve.py --json --app-dir /path/to/app
+```
+
+**Exit codes:** 0 = nothing flagged generic, 1 = at least one message flagged. A missing `log.exception` is reported as a fact but never gates the exit code.
+
+**`SKILL.md`** carries the judgment layer: classify each exception as user-addressable vs not, flag generic/missing/unhelpful messages on user-addressable ones, recommend replacements (what went wrong · why · how to fix), and write a **gated** remediation plan (no code edits before approval). It **references** the release-check rubric and the coding-standards Error Handling section rather than duplicating them.
+
+---
+
 ## Commands
 
 Slash commands are invoked in the Claude Code chat as `/command-name`. Each command file in `commands/` defines a multi-step procedure the agent follows.
@@ -322,10 +347,12 @@ The body covers: goal, files affected, approach/steps, and open questions or ris
 
 ### Plan lifecycle
 
-1. Orchestrator writes plan → presents it to user → asks **"Implement the plan?"**
+1. Orchestrator writes plan → **offers an adversarial `tcex-plan-reviewer` gate at a user-chosen depth** → presents it to user → asks **"Implement the plan?"**
 2. User approves → orchestrator updates `status: draft` → `status: approved`
 3. Specialists implement per the approved plan
 4. Plan file remains as a permanent record of the decision
+
+The optional review gate is **tiered** — the chosen depth sets the round cap: **Skip** (no review), **Quick** (single pass, no re-review), **Normal** (≤ 2 rounds), or **Deep Dive** (iterate toward a `CLEAN` verdict, ≤ 5 rounds). The orchestrator suggests a tier matching the change's risk; the user may override.
 
 Migration plans follow the same process but run on the main working tree under a commit-gate (the orchestrator confirms files are committed/backed up before the destructive phase) plus a second approval gate on the step-8 plan, with a `git diff` review at each phase.
 
