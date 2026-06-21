@@ -1,0 +1,31 @@
+# Ephemeral agent state
+agent-memory/
+worktrees/
+
+# One-time bootstrap marker (created on first run; must never be committed)
+.initialized
+
+# Planning documents (local working notes): keep the directory, never commit its contents
+plans/*
+!plans/.gitkeep
+
+# Local / machine-specific settings
+settings.local.json
+.env
+
+# Workflow run journals and agent transcripts
+*.jsonl
+
+# Scratch and cache directories
+cache/
+tmp/
+
+# project file ignores for the tcex-dot-claude project
+*.pyc
+.history/
+# Keep the local .claude/ working dir out of the deliverable, but commit ONLY the developer-memory
+# shim (.claude/CLAUDE.md) so teammates who clone this repo auto-load the dev guide. The root
+# CLAUDE.md stays ignored — committed, it would deploy to <app>/.claude/CLAUDE.md and auto-load.
+.claude/*
+!.claude/CLAUDE.md
+/CLAUDE.md

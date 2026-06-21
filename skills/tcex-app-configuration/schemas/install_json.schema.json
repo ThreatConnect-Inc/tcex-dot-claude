@@ -1,0 +1,834 @@
+{
+  "$defs": {
+    "DeprecationModel": {
+      "description": "Model definition for install_json.deprecation",
+      "properties": {
+        "indicatorType": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The indicator type for the deprecation rule.",
+          "title": "Indicatortype"
+        },
+        "intervalDays": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The frequency the deprecation rule should run.",
+          "title": "Intervaldays"
+        },
+        "confidenceAmount": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The amount the confidence should be reduced by.",
+          "title": "Confidenceamount"
+        },
+        "deleteAtMinimum": {
+          "default": false,
+          "description": "If true, the indicator will be deleted at the minimum confidence.",
+          "title": "Deleteatminimum",
+          "type": "boolean"
+        },
+        "percentage": {
+          "default": false,
+          "description": "If true, use percentage instead of point value when reducing the confidence.",
+          "title": "Percentage",
+          "type": "boolean"
+        }
+      },
+      "title": "DeprecationModel",
+      "type": "object"
+    },
+    "ExposePlaybookKeyAsEnum": {
+      "description": "Enum for install_json.params[].exposePlaybookAs",
+      "enum": [
+        "Binary",
+        "BinaryArray",
+        "KeyValue",
+        "KeyValueArray",
+        "String",
+        "StringArray",
+        "TCEntity",
+        "TCEntityArray"
+      ],
+      "title": "ExposePlaybookKeyAsEnum",
+      "type": "string"
+    },
+    "FeedsModel": {
+      "description": "Model definition for install_json.feeds",
+      "properties": {
+        "attributesFile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional property that provides the name of the CSV file with any custom Attributes required for the feed (e.g., attribute.json).",
+          "title": "Attributesfile"
+        },
+        "deprecation": {
+          "default": [],
+          "description": "The deprecation rules for the feed.",
+          "items": {
+            "$ref": "#/$defs/DeprecationModel"
+          },
+          "title": "Deprecation",
+          "type": "array"
+        },
+        "documentStorageLimitMb": {
+          "description": "Optional property that sets the Document storage limit.",
+          "title": "Documentstoragelimitmb",
+          "type": "integer"
+        },
+        "enableBulkJson": {
+          "default": false,
+          "description": "Optional property that enables or disables the bulk JSON capability.",
+          "title": "Enablebulkjson",
+          "type": "boolean"
+        },
+        "firstRunParams": {
+          "default": [],
+          "description": "Param overrides for the first run of the feed.",
+          "items": {
+            "$ref": "#/$defs/FirstRunParamsModel"
+          },
+          "title": "Firstrunparams",
+          "type": "array"
+        },
+        "indicatorLimit": {
+          "description": "Optional property that sets the Indicator limit.",
+          "title": "Indicatorlimit",
+          "type": "integer"
+        },
+        "jobFile": {
+          "description": "Optional property that provides the name of the JSON file that is used to set up and run the Job that pulls in content from the feed.",
+          "title": "Jobfile",
+          "type": "string"
+        },
+        "sourceCategory": {
+          "description": "Optional property that specifies how the source should be categorized.",
+          "title": "Sourcecategory",
+          "type": "string"
+        },
+        "sourceDescription": {
+          "description": "Optional property that provides the source's description as it will be displayed in the ThreatConnect platform.",
+          "title": "Sourcedescription",
+          "type": "string"
+        },
+        "sourceName": {
+          "description": "Optional property that provides the name of the source in which the feed's content will be created.",
+          "title": "Sourcename",
+          "type": "string"
+        }
+      },
+      "required": [
+        "documentStorageLimitMb",
+        "indicatorLimit",
+        "jobFile",
+        "sourceCategory",
+        "sourceDescription",
+        "sourceName"
+      ],
+      "title": "FeedsModel",
+      "type": "object"
+    },
+    "FirstRunParamsModel": {
+      "description": "Model definition for install_json.deprecation",
+      "properties": {
+        "param": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The parameter to set to the first run value.",
+          "title": "Param"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The value to set the parameter to.",
+          "title": "Value"
+        }
+      },
+      "title": "FirstRunParamsModel",
+      "type": "object"
+    },
+    "OutputVariablesModel": {
+      "description": "Model definition for install_json.playbook.outputVariables",
+      "properties": {
+        "encrypt": {
+          "default": false,
+          "description": "",
+          "title": "Encrypt",
+          "type": "boolean"
+        },
+        "intelType": {
+          "anyOf": [
+            {
+              "items": {},
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "",
+          "title": "Inteltype"
+        },
+        "name": {
+          "description": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "",
+          "title": "Note"
+        },
+        "type": {
+          "description": "Required property that specifies the type of the output variable.",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "title": "OutputVariablesModel",
+      "type": "object"
+    },
+    "ParamsModel": {
+      "description": "Model definition for install_json.params",
+      "properties": {
+        "allowMultiple": {
+          "default": false,
+          "description": "The value of this optional property is automatically set to true if the MultiChoice type is used. If a String type is used, this flag allows the user to define multiple values in a single input field delimited by a pipe (\"|\") character.",
+          "title": "Allowmultiple",
+          "type": "boolean"
+        },
+        "allowNested": {
+          "default": false,
+          "description": "",
+          "title": "Allownested",
+          "type": "boolean"
+        },
+        "default": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional property that is the default value for an App input parameter.",
+          "title": "Default"
+        },
+        "encrypt": {
+          "default": false,
+          "description": "Optional property that designates a parameter as an encrypted value. Parameters defined as encrypted will be managed by the Keychain feature that encrypts password while at rest. This flag should be used with the String type and will render a password input text box in the App configuration.",
+          "title": "Encrypt",
+          "type": "boolean"
+        },
+        "exposePlaybookKeyAs": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExposePlaybookKeyAsEnum"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": ""
+        },
+        "feedDeployer": {
+          "default": false,
+          "description": "",
+          "title": "Feeddeployer",
+          "type": "boolean"
+        },
+        "hidden": {
+          "default": false,
+          "description": "If this optional property is set to true, this parameter will be hidden from the Job Wizard. Hidden parameters allow the developer to persist parameters between Job executions without the need to render the values in the Job Wizard. This option is valid only for Python and Java Apps. Further details on persisting parameters directly from the app are beyond the scope of this documentation.",
+          "title": "Hidden",
+          "type": "boolean"
+        },
+        "intelType": {
+          "default": [],
+          "description": "",
+          "items": {
+            "type": "string"
+          },
+          "title": "Inteltype",
+          "type": "array"
+        },
+        "label": {
+          "description": "Required property providing a description of the parameter displayed in the Job Wizard or Spaces Configuration dialog box within the ThreatConnect platform.",
+          "title": "Label",
+          "type": "string"
+        },
+        "name": {
+          "description": "Required property that is the internal parameter name taken from the Job Wizard and passed to the App at runtime. It is the effective command-line argument name passed to the App.",
+          "title": "Name",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional parameter-description field available in Playbook Apps under the ? tooltip when the App parameters are being edited. Use this field to describe the purpose of the parameter in two to three sentences.",
+          "title": "Note"
+        },
+        "playbookDataType": {
+          "default": [],
+          "description": "Optional property restricting the data type of incoming Playbook variables. This is different than the type property that controls the UI input type. The playbookDataType can be any standard or custom type and is expected to be an array of strings.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Playbookdatatype",
+          "type": "array"
+        },
+        "required": {
+          "default": false,
+          "description": "Optional property designating this parameter as a required field that must be populated to save the Job or Playbook App.",
+          "title": "Required",
+          "type": "boolean"
+        },
+        "sequence": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional number used to control the ordering of the parameters in the Job Wizard or Spaces Configuration dialog box. If it is not defined, the order of the parameters in the install.json file will be used.",
+          "title": "Sequence"
+        },
+        "serviceConfig": {
+          "default": false,
+          "description": "",
+          "title": "Serviceconfig",
+          "type": "boolean"
+        },
+        "setup": {
+          "default": false,
+          "description": "",
+          "title": "Setup",
+          "type": "boolean"
+        },
+        "type": {
+          "$ref": "#/$defs/TypeEnum",
+          "description": "Required property to enable the UI to display relevant components and allow the Job Executor to adapt how parameters are passed to an App at runtime. The table below lists the available types and how they affect elements within the platform."
+        },
+        "validValues": {
+          "default": [],
+          "description": "Optional property to be used with the Choice, MultiChoice, and String input types to provide pre-defined inputs for the user selection.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Validvalues",
+          "type": "array"
+        },
+        "viewRows": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional property for Playbook Apps to control the height of the display in the input parameter, and it expects an integer value. A value of 1 is default (and will show a text input element) and anything greater than 1 displays a textarea input when editing the Playbook App in ThreatConnect.",
+          "title": "Viewrows"
+        }
+      },
+      "required": [
+        "label",
+        "name",
+        "type"
+      ],
+      "title": "ParamsModel",
+      "type": "object"
+    },
+    "PlaybookModel": {
+      "description": "Model definition for install_json.playbook",
+      "properties": {
+        "outputPrefix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "",
+          "title": "Outputprefix"
+        },
+        "outputVariables": {
+          "default": [],
+          "description": "Optional outputVariables property that specifies the variables that a Playbook App will provide for downstream Playbooks.",
+          "items": {
+            "$ref": "#/$defs/OutputVariablesModel"
+          },
+          "title": "Outputvariables",
+          "type": "array"
+        },
+        "retry": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RetryModel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional retry property that can be used to allow a Playbook to retry its execution in case of failure."
+        },
+        "type": {
+          "description": "The App category (e.g., Endpoint Detection and Response).",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "PlaybookModel",
+      "type": "object"
+    },
+    "RetryModel": {
+      "description": "Model definition for install_json.playbook.retry",
+      "properties": {
+        "actions": {
+          "default": [],
+          "description": "A list of tc_actions that support retry.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "allowed": {
+          "default": false,
+          "description": "Optional property that specifies whether the Playbook App can retry its execution.",
+          "title": "Allowed",
+          "type": "boolean"
+        },
+        "defaultDelayMinutes": {
+          "description": "Optional property that specifies the number of minutes between each new retry in case of failure. This property assumes that the allowed property is set to true to allow the App to retry.",
+          "title": "Defaultdelayminutes",
+          "type": "integer"
+        },
+        "defaultMaxRetries": {
+          "description": "Optional property that specifies the maximum number of times the Playbook App can retry in case of failure. This property assumes that the allowed property is set to true to allow the app to retry.",
+          "title": "Defaultmaxretries",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "defaultDelayMinutes",
+        "defaultMaxRetries"
+      ],
+      "title": "RetryModel",
+      "type": "object"
+    },
+    "ServiceModel": {
+      "description": "Model definition for install_json.service",
+      "properties": {
+        "discoveryTypes": {
+          "default": [],
+          "description": "Service App discovery types (e.g., TaxiiApi).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Discoverytypes",
+          "type": "array"
+        }
+      },
+      "title": "ServiceModel",
+      "type": "object"
+    },
+    "TypeEnum": {
+      "description": "Enum for install_json.params[].type",
+      "enum": [
+        "Boolean",
+        "Choice",
+        "EditChoice",
+        "KeyValueList",
+        "MultiChoice",
+        "String",
+        "StringMixed"
+      ],
+      "title": "TypeEnum",
+      "type": "string"
+    }
+  },
+  "description": "Model definition for install.json configuration file",
+  "properties": {
+    "feeds": {
+      "default": [],
+      "description": "A list of features enabled for the App.",
+      "items": {
+        "$ref": "#/$defs/FeedsModel"
+      },
+      "title": "Feeds",
+      "type": "array"
+    },
+    "publishOutFiles": {
+      "default": [],
+      "description": "Optional field available for job-style Apps that can be scheduled to serve files. If this array is populated, the App is responsible for writing the files to the relative tc_output_path parameter that is passed in. This will enable HTTP-based file serving of these files as a unique URL available to the user in ThreatConnect. This parameter accepts an array of strings and can include file globs.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Publishoutfiles",
+      "type": "array"
+    },
+    "repeatingMinutes": {
+      "default": [],
+      "description": "Optional property that provides a list of minute increments to display in the Repeat Every\u2026 section in the Schedule panel of the Job Wizard. This property is relevant only for Python and Java Apps for which the developer wants to control how frequently an App can be executed. If this property is not defined, the default listing is as follows: [60, 120, 240, 360, 720].",
+      "items": {
+        "type": "integer"
+      },
+      "title": "Repeatingminutes",
+      "type": "array"
+    },
+    "allowOnDemand": {
+      "default": false,
+      "description": "Required property that allows or disallows an App to be run on demand using the Run Now button when the App is configured as a Job in the ThreatConnect platform. This property only applies to Python and Java Apps.",
+      "title": "Allowondemand",
+      "type": "boolean"
+    },
+    "allowRunAsUser": {
+      "default": false,
+      "description": "Controls whether a Playbook App supports run-as-users.",
+      "title": "Allowrunasuser",
+      "type": "boolean"
+    },
+    "apiUserTokenParam": {
+      "default": true,
+      "description": "[Deprecated] Optional property that specifies whether or not the App should use an API user token (which allows access to the DataStore).",
+      "title": "Apiusertokenparam",
+      "type": "boolean"
+    },
+    "appId": {
+      "anyOf": [
+        {
+          "format": "uuid4",
+          "type": "string"
+        },
+        {
+          "format": "uuid5",
+          "type": "string"
+        }
+      ],
+      "description": "[TcEx 1.1.4+] A unique identifier for the App. This field is not currently used in the core product, but will be used in other tooling to identify the App. The appId field with the major version from programVersion make up a unique Application release. If this field does not exist while packaging the App via the `tcex package` command, a value will be added using the project directory name as a seed. Once an App has been released the appId field should not be changed.",
+      "title": "Appid"
+    },
+    "category": {
+      "default": "",
+      "description": "The category of the App. Also playbook.type for playbook Apps.",
+      "title": "Category",
+      "type": "string"
+    },
+    "deprecatesApps": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Optional property that provides a list of Apps that should be deprecated by this App.",
+      "title": "Deprecatesapps"
+    },
+    "displayName": {
+      "description": "Required property providing the name of the App as it will be displayed in the ThreatConnect platform.",
+      "maxLength": 100,
+      "minLength": 3,
+      "title": "Displayname",
+      "type": "string"
+    },
+    "displayPath": {
+      "anyOf": [
+        {
+          "maxLength": 100,
+          "minLength": 3,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The display path for API service Apps.",
+      "title": "Displaypath"
+    },
+    "features": {
+      "description": "An array of supported features for the App. These feature enable additional functionality in the Core Platform and/or for the App.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Features",
+      "type": "array"
+    },
+    "labels": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "A list of labels for the App.",
+      "title": "Labels"
+    },
+    "languageVersion": {
+      "description": "The major.minor version of the language (e.g., Python \"3.11\"). This value is used by the Core platform to control which version of Python is used to launch the App.",
+      "title": "Languageversion",
+      "type": "string"
+    },
+    "listDelimiter": {
+      "description": "Optional property that sets the character used to delimit the values of an input that support the allowMultiple param option.",
+      "title": "Listdelimiter",
+      "type": "string"
+    },
+    "minServerVersion": {
+      "description": "Optional string property restricting the ThreatConnect instance from installing the App if it does not meet this version requirement (e.g., 7.2.0).",
+      "title": "Minserverversion",
+      "type": "string"
+    },
+    "note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Optional property available in Playbook Apps while configuring App inputs in the UI. This is the top level not of the App and should describe the functionality and use cases of the App.",
+      "title": "Note"
+    },
+    "programLanguage": {
+      "description": "Required property describing the language runtime environment used by the ThreatConnect Job Executor. It is relevant for Apps that run on the Job Execution Engine (Python and Java Apps) and can be set to NONE for Spaces Apps.",
+      "title": "Programlanguage",
+      "type": "string"
+    },
+    "programMain": {
+      "description": "Required property providing the entry point into the App. For Python Apps, it is the name of the .py file (or exclude the extension if running it as a module). For Java Apps, it is the main class the Job Execution Engine should use when calling the App using the Java Runtime Environment.",
+      "title": "Programmain",
+      "type": "string"
+    },
+    "programVersion": {
+      "description": "Required property providing the version number for the App that will be displayed in the Installed Apps section available to a System Administrator. ThreatConnect recommends the use of semantic versioning (e.g., 1.0.1).",
+      "title": "Programversion",
+      "type": "string"
+    },
+    "runtimeLevel": {
+      "description": "The type for the App (e.g., Playbook, Organization, etc).",
+      "title": "Runtimelevel",
+      "type": "string"
+    },
+    "service": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ServiceModel"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": ""
+    },
+    "sdkVersion": {
+      "anyOf": [
+        {
+          "description": "Semantic version string (e.g., \"1.0.0\")",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The version of the SDK (TcEx). This value is used by the Core platform to control behavior in App Builder.",
+      "title": "Sdkversion"
+    },
+    "commitHash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The git commit hash from when the App was built.",
+      "title": "Commithash"
+    },
+    "dockerImage": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "[unsupported] The docker image to run the App.",
+      "title": "Dockerimage"
+    },
+    "params": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/ParamsModel"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "",
+      "title": "Params"
+    },
+    "playbook": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PlaybookModel"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": ""
+    },
+    "programIcon": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Optional property providing the icon that will be used to represent Central Spaces Apps.",
+      "title": "Programicon"
+    },
+    "programName": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "",
+      "title": "Programname"
+    },
+    "runtimeContext": {
+      "default": [],
+      "description": "Optional property enabling Spaces Apps to be context aware (i.e., Spaces Apps that can be added to the Details screen of an object in the ThreatConnect platform). Because this property is an array of strings, the App can be displayed in Spaces under multiple contexts within the ThreatConnect platform, including the Menu and Search screens. This property is only applicable to Spaces Apps.",
+      "items": {},
+      "title": "Runtimecontext",
+      "type": "array"
+    }
+  },
+  "required": [
+    "displayName",
+    "features",
+    "languageVersion",
+    "listDelimiter",
+    "programLanguage",
+    "programMain",
+    "programVersion",
+    "runtimeLevel"
+  ],
+  "title": "InstallJsonModel",
+  "type": "object"
+}

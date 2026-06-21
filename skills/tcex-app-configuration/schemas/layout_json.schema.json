@@ -1,0 +1,109 @@
+{
+  "$defs": {
+    "InputsModel": {
+      "description": "Model definition for layout_json.inputs",
+      "properties": {
+        "parameters": {
+          "items": {
+            "$ref": "#/$defs/ParametersModel"
+          },
+          "title": "Parameters",
+          "type": "array"
+        },
+        "sequence": {
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "title": {
+          "maxLength": 100,
+          "minLength": 3,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "parameters",
+        "sequence",
+        "title"
+      ],
+      "title": "InputsModel",
+      "type": "object"
+    },
+    "OutputsModel": {
+      "description": "Model definition for layout_json.outputs",
+      "properties": {
+        "display": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Display"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "OutputsModel",
+      "type": "object"
+    },
+    "ParametersModel": {
+      "description": "Model definition for layout_json.inputs.{}",
+      "properties": {
+        "display": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Display"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "ParametersModel",
+      "type": "object"
+    }
+  },
+  "description": "Model definition for layout.json configuration file",
+  "properties": {
+    "inputs": {
+      "items": {
+        "$ref": "#/$defs/InputsModel"
+      },
+      "title": "Inputs",
+      "type": "array"
+    },
+    "outputs": {
+      "default": [],
+      "description": "Layout output variable definitions.",
+      "items": {
+        "$ref": "#/$defs/OutputsModel"
+      },
+      "title": "Outputs",
+      "type": "array"
+    }
+  },
+  "required": [
+    "inputs"
+  ],
+  "title": "LayoutJsonModel",
+  "type": "object"
+}

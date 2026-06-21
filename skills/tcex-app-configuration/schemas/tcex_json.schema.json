@@ -1,0 +1,88 @@
+{
+  "$defs": {
+    "PackageModel": {
+      "description": "Model definition for tcex_json.package",
+      "properties": {
+        "app_name": {
+          "title": "App Name",
+          "type": "string"
+        },
+        "app_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "App Version"
+        },
+        "excludes": {
+          "items": {},
+          "title": "Excludes",
+          "type": "array"
+        },
+        "output_dir": {
+          "default": "target",
+          "title": "Output Dir",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app_name",
+        "excludes"
+      ],
+      "title": "PackageModel",
+      "type": "object"
+    }
+  },
+  "description": "Model definition for tcex.json configuration file",
+  "properties": {
+    "package": {
+      "$ref": "#/$defs/PackageModel"
+    },
+    "template_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Template Name"
+    },
+    "template_repo_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Template Repo Hash"
+    },
+    "template_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Template Type"
+    }
+  },
+  "required": [
+    "package"
+  ],
+  "title": "TcexJsonModel",
+  "type": "object"
+}
