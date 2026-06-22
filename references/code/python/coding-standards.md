@@ -127,7 +127,7 @@ When a failure is something the **user** controls — bad input, malformed data,
 wrong URL/path, an auth/credential/config problem — the message must let them fix it without
 contacting support:
 
-- **Prefix, verbatim:** `[USER ACTION REQUIRED] An error occurred that could be a configuration issue: Validate ` followed by the concrete thing to validate.
+- **Prefix, verbatim:** `[Action Required] An error occurred that could be a configuration issue: Validate ` followed by the concrete thing to validate.
 - **Surface at error severity** — exit code 1 via the app's exit mechanism. Never downgrade a
   user-addressable failure to a warning; operators ignore warnings.
 - **Directive "Validate …" phrasing; no "Please"** — this is a technical feature, not conversational.
@@ -145,7 +145,7 @@ except hvac.exceptions.Forbidden:
     self.tcex.log.exception('action=vault_connect, status=forbidden')
     self.tcex.exit.exit(
         1,
-        "[USER ACTION REQUIRED] An error occurred that could be a configuration issue: "
+        "[Action Required] An error occurred that could be a configuration issue: "
         f"Validate the 'Vault Token' input grants access to \"{in_.vault_url}\".",
     )
 ```

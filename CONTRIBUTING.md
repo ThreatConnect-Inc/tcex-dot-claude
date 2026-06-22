@@ -42,8 +42,8 @@ You validate changes by **running the skill scripts against a real or sample TcE
 `--app-dir` flag, e.g.:
 
 ```bash
-python3 skills/tcex-app-configuration/tcex_validate.py --app-dir /path/to/an/app
-python3 skills/tcex-app-release-check/tcex_release_check.py --json --app-dir /path/to/an/app
+python3 skills/tcex-app-configure/tcex_validate.py --app-dir /path/to/an/app
+python3 skills/tcex-app-review/tcex_check_release.py --json --app-dir /path/to/an/app
 ```
 
 The deployed invocation prefixes these with `.venv/bin/python .claude/` — that path only exists in
@@ -63,8 +63,8 @@ Every runnable script lives under `skills/<skill>/` and shares one helper, `scri
 - **Two-audience output.** Scripts expose `--output auto|human|json|plain` via `skill_io.Reporter`.
   In `json` mode, progress goes to stderr and stdout stays a single parseable JSON object. Honor
   this when adding scripts — agents parse stdout.
-- **stdlib-only bootstrap scripts.** `skills/tcex-project-scaffold/tcex_init.py` and
-  `skills/tcex-project-status/tcex_briefing.py` run with a bare `python3` *before* a `.venv`
+- **stdlib-only bootstrap scripts.** `skills/tcex-app-project-scaffold/tcex_init.py` and
+  `skills/tcex-app-project-status/tcex_status.py` run with a bare `python3` *before* a `.venv`
   exists. They — and `skill_io.py` — must import **standard library only** (`rich` is imported
   lazily with a plain fallback; `typer` is never imported in `skill_io`). Don't add third-party
   imports at module load to any of these three.
@@ -73,11 +73,11 @@ Every runnable script lives under `skills/<skill>/` and shares one helper, `scri
 
 ## Architecture in brief
 
-Requests in a deployed project enter through the **`tcex-orchestrator`** agent (set as the default
-`agent` in `settings.json`), which plans non-trivial work, has `tcex-plan-reviewer` adversarially
-review the plan, then delegates to specialists (`tcex-solution-architect`,
-`tcex-configuration-specialist`, `tcex-migration-specialist`, `tcex-playbook-app-engineer`,
-`release-review-specialist`). See `REFERENCE.md` for the full routing table and per-agent detail —
+Requests in a deployed project enter through the **`tcex-app-orchestrator`** agent (set as the default
+`agent` in `settings.json`), which plans non-trivial work, has `tcex-app-plan-reviewer` adversarially
+review the plan, then delegates to specialists (`tcex-app-solution-architect`,
+`tcex-app-configuration-specialist`, `tcex-app-migrator`, `tcex-app-playbook-engineer`,
+`tcex-app-release-reviewer`). See `REFERENCE.md` for the full routing table and per-agent detail —
 don't duplicate it; treat `REFERENCE.md` as the source of truth and keep it in sync when behavior
 changes.
 
@@ -86,7 +86,7 @@ Directory roles (deployed names):
 | Dir | What it holds | Editing notes |
 | :-- | :------------ | :------------ |
 | `agents/` | Orchestrator + specialist definitions | Behavioral **rules** live here, not in `references/` |
-| `skills/` | Self-contained workflows; `SKILL.md` + runnable scripts | Config/schema reference is co-located in `tcex-app-configuration/`, not `references/` |
+| `skills/` | Self-contained workflows; `SKILL.md` + runnable scripts | Config/schema reference is co-located in `tcex-app-configure/`, not `references/` |
 | `hooks/` | `bash` guardrails wired in `settings.json` | `enforce-venv.sh`, `protect-generated-config.sh`, `session-start.sh` |
 | `references/` | Read-only **facts** (CLI flags, framework API, type maps) | Facts only — no behavioral rules |
 | `commands/` | Slash commands (`/pre-commit-run-all`, `/retro`) — instruction-only | |
@@ -96,7 +96,7 @@ Directory roles (deployed names):
 
 **Rules vs. facts is a hard line:** behavioral instructions belong in `agents/`; CLI/framework
 facts belong in `references/`; `app_spec.yml` schema material belongs in
-`skills/tcex-app-configuration/`.
+`skills/tcex-app-configure/`.
 
 ## Authoring conventions
 
@@ -134,7 +134,7 @@ deep at `<app>/.claude/.claude/CLAUDE.md`, and Claude *does* auto-load it there 
 .claude/.claude/CLAUDE.md` / `Loaded .claude/CONTRIBUTING.md` at session start). So the shim must be
 suppressed downstream — see `claudeMdExcludes` below.
 
-**Don't try to "clean up" that nesting from the scaffolder.** `tcex-project-scaffold` is
+**Don't try to "clean up" that nesting from the scaffolder.** `tcex-app-project-scaffold` is
 create-if-missing only; `.claude/` is a tracked clone/submodule, so deleting the file dirties the
 tree and breaks `git pull --ff-only`, and a pull would restore it anyway. Leave the file in place
 and rely on `claudeMdExcludes` to keep it out of a consumer's context.

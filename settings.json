@@ -1,5 +1,5 @@
 {
-  "agent": "tcex-orchestrator",
+  "agent": "tcex-app-orchestrator",
   "claudeMdExcludes": [
     "**/.claude/.claude/CLAUDE.md",
     "**/.claude/CONTRIBUTING.md",

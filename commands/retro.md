@@ -53,10 +53,10 @@ For each item on the action list, pick one destination and write it immediately:
 | Destination | Use for |
 |---|---|
 | **`CLAUDE.md`** | Project-wide rules, app structure decisions, and gotchas relevant to any agent or session |
-| **`.claude/agents/tcex-orchestrator.md`** | Routing rules, coordination patterns, or multi-specialist workflow decisions |
-| **`.claude/agents/tcex-configuration-specialist.md`** | app_spec.yml field quirks, spec-tool behaviors, validation rules |
-| **`.claude/agents/tcex-migration-specialist.md`** | Migration patterns, deprecated API discoveries, TcEx version-specific gotchas |
-| **`.claude/agents/tcex-playbook-app-engineer.md`** | TcEx 4 implementation patterns, coding conventions, anti-patterns discovered |
+| **`.claude/agents/tcex-app-orchestrator.md`** | Routing rules, coordination patterns, or multi-specialist workflow decisions |
+| **`.claude/agents/tcex-app-configuration-specialist.md`** | app_spec.yml field quirks, spec-tool behaviors, validation rules |
+| **`.claude/agents/tcex-app-migrator.md`** | Migration patterns, deprecated API discoveries, TcEx version-specific gotchas |
+| **`.claude/agents/tcex-app-playbook-engineer.md`** | TcEx 4 implementation patterns, coding conventions, anti-patterns discovered |
 | **`.claude/references/tcex/`** | Factual TcEx reference content (framework APIs, CLI flags, spec schema details) |
 | **`.claude/references/code/`** | Language or testing reference content applicable across apps |
 | **`CLAUDE.local.md`** | Personal/private context — local paths, current focus, WIP notes that should not be committed |

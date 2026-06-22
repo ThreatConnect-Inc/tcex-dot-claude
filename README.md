@@ -106,12 +106,12 @@ git commit -am "Update .claude template"
 ### What happens on first launch
 
 When you launch `claude`, the default agent is the **orchestrator** (set by
-`.claude/settings.json` → `"agent": "tcex-orchestrator"`). That agent's **`initialPrompt`**
-automatically invokes the **`tcex-session-start`** skill, which runs the startup wizard: it
+`.claude/settings.json` → `"agent": "tcex-app-orchestrator"`). That agent's **`initialPrompt`**
+automatically invokes the **`tcex-app-session-start`** skill, which runs the startup wizard: it
 silently scaffolds the per-project files, then offers an Overview / Briefing / Setup menu before
 asking what you want to work on. You don't have to type anything to kick it off.
 
-On first run, the wizard's **scaffolder** (`tcex-project-scaffold`) creates anything missing
+On first run, the wizard's **scaffolder** (`tcex-app-project-scaffold`) creates anything missing
 without overwriting existing files:
 
 | File | Created from | Purpose |
@@ -207,7 +207,7 @@ A short map — see **[REFERENCE.md](REFERENCE.md)** for the full reference.
   the `no-commit-to-branch` guard, and version-vs-`main` release checks all shell out to `git`.
 - **A `.env` file** (git-ignored) for credentials — the solution-architect agent reads it to make
   live API calls during design. Never commit real credential values.
-- **The TcEx toolchain in a local `.venv`** — the `tcex-project-setup` skill can bootstrap `uv`,
+- **The TcEx toolchain in a local `.venv`** — the `tcex-app-project-setup` skill can bootstrap `uv`,
   the `.venv`, and the dev tools for you, gated by your confirmation.
 
 > **Platform:** hooks are `bash` scripts and the install/update steps use `git` (and `curl`/`tar`

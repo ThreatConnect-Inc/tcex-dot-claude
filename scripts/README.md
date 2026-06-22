@@ -14,7 +14,7 @@ The shared output/reporting helper. It provides:
 
 It is **import-safe with the standard library only**: `rich` is imported lazily (with a plain
 fallback when it is absent) and `typer` is never imported here. This is what lets the pre-venv
-bootstrap scripts (`tcex_init.py`, `tcex_briefing.py`) import it under a bare `python3` before a
+bootstrap scripts (`tcex_init.py`, `tcex_status.py`) import it under a bare `python3` before a
 `.venv` exists.
 
 ## How consumers import it
@@ -38,11 +38,12 @@ this directory.
 
 | Skill | Script(s) | CLI / output |
 | :---- | :-------- | :----------- |
-| `tcex-project-scaffold` | `tcex_init.py` | **bootstrap (pre-venv, stdlib + argparse)** |
-| `tcex-project-status` | `tcex_briefing.py` | **bootstrap (pre-venv, stdlib + argparse)** |
-| `tcex-app-configuration` | `tcex_validate.py` | typer + rich |
-| `tcex-app-release-check` | `tcex_release_check.py` | typer + rich |
-| `tcex-check-self-serve` | `tcex_check_self_serve.py` | typer + rich |
-| `tcex-app-migration` | `tcex_migrate_run.py`, `tcex_bootstrap_app_spec.py`, `tcex_bump_versions.py`, `tcex_regen_config.py`, `tcex_cleanup_legacy.py`, `tcex_bump_requirements.py` | typer + rich |
+| `tcex-app-project-scaffold` | `tcex_init.py` | **bootstrap (pre-venv, stdlib + argparse)** |
+| `tcex-app-project-status` | `tcex_status.py` | **bootstrap (pre-venv, stdlib + argparse)** |
+| `tcex-app-configure` | `tcex_validate.py`, `tcex_regen_config.py` | typer + rich |
+| `tcex-app-review` | `tcex_check_release.py`, `tcex_check_self_serve.py` | typer + rich |
+| `tcex-app-migrate` | `tcex_migrate_run.py`, `tcex_bootstrap_app_spec.py`, `tcex_bump_versions.py`, `tcex_fix_decorator_imports.py`, `tcex_cleanup_legacy.py`, `tcex_bump_requirements.py` (step 4 regenerate runs `tcex-app-configure/tcex_regen_config.py`) | typer + rich |
+| `tcex-app-plan` | `tcex_plan_new.py` | typer + rich |
+| `tcex-app-lint` | `tcex_lint.py` | typer + rich |
 
 When you add a new skill script, import `skill_io` the same way and add it to this table.

@@ -63,9 +63,9 @@ file tools' absolute-path requirement).
 
 ## Session Start (startup wizard)
 
-Startup lives in the **`tcex-session-start`** skill (the orchestrator's `initialPrompt` just
+Startup lives in the **`tcex-app-session-start`** skill (the orchestrator's `initialPrompt` just
 invokes it; it can also be re-run on demand). It is **stateless** and user-driven: it
-silently runs `tcex-project-scaffold` (idempotent scaffolder; reports `scaffolded`), then presents
+silently runs `tcex-app-project-scaffold` (idempotent scaffolder; reports `scaffolded`), then presents
 a single multi-select prompt — **Overview / Project status / Setup** — and runs the chosen actions
 in canonical order before asking what to work on. The prompt uses `AskUserQuestion`
 (multi-select) when available (options render unchecked — the tool has no pre-selected
@@ -96,15 +96,15 @@ This project uses a coordinated agent team. **All requests enter through `TcEx-O
 ```
 User Request
   └─► TcEx-Orchestrator  (analyzes, decomposes, delegates)
-        ├─► tcex-migration-specialist      (TcEx 2/3 → 4 conversions)
-        ├─► tcex-configuration-specialist  (app_spec.yml, config validation)
-        ├─► tcex-playbook-app-engineer     (implementation, bug fixes, new actions)
-        ├─► release-review-specialist      (release-readiness audit)
-        └─► tcex-plan-reviewer             (adversarial plan review before approval)
+        ├─► tcex-app-migrator      (TcEx 2/3 → 4 conversions)
+        ├─► tcex-app-configuration-specialist  (app_spec.yml, config validation)
+        ├─► tcex-app-playbook-engineer     (implementation, bug fixes, new actions)
+        ├─► tcex-app-release-reviewer      (release-readiness audit)
+        └─► tcex-app-plan-reviewer             (adversarial plan review before approval)
 ```
 
 For plan-required work the orchestrator runs Discovery (`AskUserQuestion`) when warranted,
-writes the plan to `.claude/plans/YYYY-MM-DD/`, then has `tcex-plan-reviewer` adversarially
+writes the plan to `.claude/plans/YYYY-MM-DD/`, then has `tcex-app-plan-reviewer` adversarially
 review it (severity-graded findings) at a user-chosen depth — **Skip**, **Quick** (single pass),
 **Normal** (≤ 2 rounds), or **Deep Dive** (iterate toward `CLEAN`, ≤ 5 rounds) — **before**
 presenting it for approval. Plans carry `## Acceptance Criteria` + `## Human Acceptance Criteria`,
@@ -114,11 +114,11 @@ verified and checked off after implementation.
 
 | Request type | Primary agent |
 | :----------- | :------------ |
-| Migrate code from TcEx 2 or 3 | `tcex-migration-specialist` |
-| Update `app_spec.yml`, add params/outputs, validate config | `tcex-configuration-specialist` |
-| Add a new action, fix a bug, enhance existing logic | `tcex-playbook-app-engineer` |
+| Migrate code from TcEx 2 or 3 | `tcex-app-migrator` |
+| Update `app_spec.yml`, add params/outputs, validate config | `tcex-app-configuration-specialist` |
+| Add a new action, fix a bug, enhance existing logic | `tcex-app-playbook-engineer` |
 | Multi-step work spanning config + implementation | Orchestrator coordinates both |
-| Release readiness check, quality audit before tagging | `release-review-specialist` |
+| Release readiness check, quality audit before tagging | `tcex-app-release-reviewer` |
 
 ### Agent Principles
 
@@ -134,7 +134,7 @@ App identity (name, purpose) and any app-specific conventions — such as custom
 
 - **Framework reference**: `.claude/references/tcex/tcex-framework.md`
 - **CLI reference**: `.claude/references/tcex/tcex-cli.md`
-- **app_spec reference**: `.claude/skills/tcex-app-configuration/app_spec_reference.md`
+- **app_spec reference**: `.claude/skills/tcex-app-configure/app_spec_reference.md`
 
 ### TcEx 4 Reference Resolution
 
@@ -144,10 +144,10 @@ design), use the most exact reference available, in this order:
 1. **`deps/tcex`** — *only if it is TcEx 4.x* (the vendored runtime version produced by
    `tcex deps`). On a not-yet-migrated TcEx 2 app this is 2.x — skip it.
 2. **`.claude/cache/tcex4-ref/tcex`** — the read-only reference bridge (see
-   `tcex-project-setup`). Installed `--no-deps`, so it is source-for-reading, **not
+   `tcex-app-project-setup`). Installed `--no-deps`, so it is source-for-reading, **not
    runnable**.
 3. If neither tier 1 nor 2 is present, **create the bridge** (tier 2) via the
-   `tcex-project-setup` reference step — it is the portable fallback. When you need concepts
+   `tcex-app-project-setup` reference step — it is the portable fallback. When you need concepts
    rather than source, the framework and app_spec **reference docs above** describe the
    available input/output types and runtime behavior.
 

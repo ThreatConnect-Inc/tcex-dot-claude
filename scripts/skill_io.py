@@ -10,7 +10,7 @@ Design constraints (deliberate):
 * **Import-safe with the standard library only.** Nothing here imports a third-party package at
   module load. ``rich`` is imported lazily, inside the human-rendering path, with a graceful
   fallback to plain text when it is not installed. ``typer`` is never imported here. This lets
-  the pre-virtualenv bootstrap scripts (``tcex_init.py`` and ``tcex_briefing.py``, which run with
+  the pre-virtualenv bootstrap scripts (``tcex_init.py`` and ``tcex_status.py``, which run with
   a bare ``python3`` before a ``.venv`` exists) import this module safely.
 * **Two audiences, one flag.** Scripts expose ``--output auto|human|json|plain``. Humans get
   professional, colored output; agents get plain text or a single JSON object on stdout.
