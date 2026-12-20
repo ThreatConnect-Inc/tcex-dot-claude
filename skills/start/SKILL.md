@@ -29,7 +29,13 @@ Invoke the `tcex:project-init` skill to scaffold any missing per-project files
 - it reports `settings_created=true` — remember this for the Step 4 hand-off (a session
   restart is needed before the orchestrator is the default agent);
 - it reports any `warnings` (for example, an existing `.claude/settings.json` that does not
-  set `"agent": "tcex:orchestrator"`) — relay them.
+  set `"agent": "tcex:orchestrator"`) — relay them;
+- it reports `settings_drift=true` — the project's `.claude/settings.json` has drifted from
+  the plugin's settings template. Surface it **before the Step 2 menu** by following the
+  `tcex:project-init` skill's own "Settings drift" step: show the changes (conflicts first),
+  ask **Sync settings (Recommended)** / **Not now**, and sync only on an explicit yes. Do not
+  restate or re-implement the merge here. If the user syncs, remember it for the Step 4
+  hand-off (a session restart is needed). With no drift, stay silent about settings.
 
 ## Step 2 — Ask which startup actions to run (single multi-select)
 
@@ -68,6 +74,10 @@ Close with this **exact** routing menu (verbatim, same wording and order every r
 deterministic; do not paraphrase or reorder). It mirrors the orchestrator's routing table in
 the project-root `CLAUDE.md`; if that table changes, update this block to match.
 
+**If Step 1 synced `.claude/settings.json`** (`settings_synced=true`), say immediately
+**before** the menu that the updated settings take effect after a session restart and that the
+previous file is in `.claude/settings.json.bak`.
+
 **If Step 1 just created `.claude/settings.json`** (`settings_created=true`), put this note
 immediately **before** the menu:
 
@@ -94,5 +104,5 @@ always appear; the user replies in their own words and the orchestrator routes a
 ## What this skill does NOT do
 
 - Does not store any session state (no marker) — defaults are derived from `scaffolded`.
-- Does not run gated actions without an explicit user choice.
+- Does not run gated actions (including a settings sync) without an explicit user choice.
 - Does not duplicate the called skills' logic — it only sequences them.

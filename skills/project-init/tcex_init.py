@@ -4,48 +4,74 @@
 The agents, skills, hooks, and templates ship with the ``tcex`` Claude Code plugin, which lives
 outside the app's project tree. This script scaffolds the files that must exist **in the app's
 own project** — the ones a plugin cannot provide (project memory, the default agent, permissions,
-``env``, ``claudeMdExcludes``). With one exception it creates each file **only when it is
-missing** and never overwrites it. The exception is the project-root ``CLAUDE.md``, which is
-**kept in sync with** the plugin's ``templates/CLAUDE-default.md``: created when missing and
-refreshed when it has drifted from the template (and left as-is when it already matches).
-App-specific content belongs in ``CLAUDE.local.md`` — which is never overwritten — so re-syncing
-a drifted ``CLAUDE.md`` is safe. The script is idempotent and safe to run every session.
+``env``, ``claudeMdExcludes``). The script is idempotent and safe to run every session.
+
+Two files are **plugin-owned** and follow the plugin's templates:
+
+* The project-root ``CLAUDE.md`` is **kept in sync with** ``templates/CLAUDE-default.md``:
+  created when missing and refreshed when it has drifted. App-specific content belongs in
+  ``CLAUDE.local.md``, which is never overwritten, so the refresh is safe.
+* ``.claude/settings.json`` is created from ``templates/settings.json`` when missing. When it
+  exists and the template has moved on, a plain run only **previews** a three-way merge
+  (status ``drift``); ``--sync-settings`` applies it. Developers put their own settings in
+  ``.claude/settings.local.json``, but an edit made to ``settings.json`` is merged, never
+  silently discarded. The merge rules are in the plugin's ``scripts/settings_merge.py``.
+
+Every other file is created **only when it is missing** and never overwritten.
 
 It reports ``scaffolded`` (bool): True when it created at least one file this run. The
 orchestrator uses that only to decide whether to announce what was just scaffolded — no
-persistent marker is stored. A ``CLAUDE.md`` refresh is reported with the ``updated`` status in
-the ``results`` list (it does not by itself set ``scaffolded``).
+persistent marker is stored. A ``CLAUDE.md`` refresh or a settings sync is reported with the
+``updated`` status in the ``results`` list (neither sets ``scaffolded``).
 
-Actions (each reported as created / updated / exists / skipped):
+Actions (each reported as created / updated / exists / drift / skipped):
     1. CLAUDE.md                    — sync to the plugin's templates/CLAUDE-default.md (create if
                                       missing, refresh if drifted, leave as-is if identical)
     2. CLAUDE.local.md              — if missing, create an empty file
     3. .claude/                     — if missing, create the directory
-    4. .claude/settings.json        — if missing, create from the plugin's templates/settings.json;
-                                      an existing file is NEVER overwritten or merged (the project
-                                      owns it). When it exists but does not set
-                                      ``"agent": "tcex:orchestrator"``, a warning is
-                                      reported so the user knows the orchestrator is not the
-                                      default agent.
+    4. .claude/settings.json        — if missing, create from the plugin's templates/settings.json
+                                      and record that template as the baseline,
+                                      .claude/tcex-settings-base.json. If present and different
+                                      from what a merge of the template would give: report
+                                      ``drift`` and the change list, and change nothing. With
+                                      --sync-settings: save the old file as
+                                      .claude/settings.json.bak, write the merge, and refresh the
+                                      baseline. A file that is not valid JSON is never modified.
     5. .claude/settings.local.json  — if missing, create with ``{}``
 
 JSON report fields: ``app_dir``, ``plugin_root``, ``scaffolded``, ``settings_created`` (True when
 this run created .claude/settings.json — a session restart is needed before its default agent
 takes effect), ``orchestrator_default`` (True when .claude/settings.json sets the orchestrator
-as the default agent), ``warnings`` (list of strings), and ``results``.
+as the default agent), ``settings_drift`` (True when a sync would change settings.json; False
+after a sync), ``settings_changes`` (list of ``{path, kind, old, new, note}``; kind is add /
+update / remove / conflict / kept), ``settings_conflicts`` (count of conflicts),
+``settings_baseline`` (present / missing / invalid, as found at the start of the run;
+present after a fresh create),
+``settings_synced`` (True when this run rewrote settings.json from a merge — restart needed),
+``settings_baseline_written`` (True when this run wrote the baseline), ``settings_backup``
+(path of the .bak written this run, else null), ``settings_error`` (why settings.json could not
+be parsed, else null), ``settings_template`` (the template file used), ``warnings`` (list of
+strings), and ``results``.
 
 This is a pre-virtualenv bootstrap script: it runs at session start before a .venv exists, so
-it uses only the standard library plus the import-safe shared reporter from the plugin's
-scripts/skill_io.py (do not delete it). Launch it with a bare python3 interpreter from the app's
-project root: "python3 <plugin root>/skills/project-init/tcex_init.py [OPTIONS]".
+it uses only the standard library plus the import-safe shared helpers from the plugin's
+scripts/ directory (skill_io.py and settings_merge.py — do not delete them). Launch it with a
+bare python3 interpreter from the app's project root:
+"python3 <plugin root>/skills/project-init/tcex_init.py [OPTIONS]".
 
 Options:
-    --app-dir PATH   Root directory of the app (default: current directory)
-    --output MODE    Output mode: auto | human | json | plain (default: auto)
-    --json           Alias for --output json (machine-readable report)
+    --app-dir PATH    Root directory of the app (default: current directory)
+    --sync-settings   Apply the previewed merge to .claude/settings.json (default: preview only)
+    --output MODE     Output mode: auto | human | json | plain (default: auto)
+    --json            Alias for --output json (machine-readable report)
+
+Environment:
+    TCEX_SETTINGS_TEMPLATE   Testing aid: a settings template to use instead of the plugin's
+                             templates/settings.json.
 
 Exit codes:
-    0  completed (whether it created files or everything already existed)
+    0  completed (whether it created files or everything already existed; drift, and a
+       settings.json that is not valid JSON, are reported but are not errors)
     1  an unexpected IO error, or --app-dir is not a directory
 """
 
@@ -53,7 +79,7 @@ from __future__ import annotations
 
 # standard library
 import argparse
-import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -62,17 +88,24 @@ from pathlib import Path
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATES_DIR = PLUGIN_ROOT / 'templates'
 
-# Shared helper lives in <plugin root>/scripts — see scripts/README.md (do not delete).
-# Imported here too: skill_io is import-safe (stdlib only at load), so it is fine pre-venv.
+# Shared helpers live in <plugin root>/scripts — see scripts/README.md (do not delete).
+# Both are import-safe (stdlib only at load), so they are fine pre-venv.
 sys.path.insert(0, str(PLUGIN_ROOT / 'scripts'))
+import settings_merge
 from skill_io import OutputMode, Reporter
 
 CREATED = 'created'
 UPDATED = 'updated'
 EXISTS = 'exists'
+DRIFT = 'drift'
 SKIPPED = 'skipped'
 
-_ICON = {CREATED: '+', UPDATED: '~', EXISTS: '=', SKIPPED: '!'}
+_ICON = {CREATED: '+', UPDATED: '~', EXISTS: '=', DRIFT: '*', SKIPPED: '!'}
+
+SETTINGS_ITEM = '.claude/settings.json'
+BASELINE_ITEM = f'.claude/{settings_merge.BASELINE_NAME}'
+BACKUP_ITEM = f'.claude/{settings_merge.BACKUP_NAME}'
+LOCAL_ITEM = '.claude/settings.local.json'
 
 ORCHESTRATOR_AGENT = 'tcex:orchestrator'
 SCAFFOLD_SKILL = 'tcex:project-init'
@@ -119,55 +152,247 @@ def scaffold_claude_dir(claude_dir: Path) -> dict[str, str]:
     return _result('.claude/', CREATED, 'created directory')
 
 
-def settings_agent(settings: Path) -> tuple[str | None, str | None]:
-    """Read the default ``agent`` from a settings file. Returns (agent, problem)."""
-    try:
-        data = json.loads(settings.read_text(encoding='utf-8'))
-    except (OSError, ValueError) as ex:
-        return None, f'could not be read as JSON ({ex})'
-    if not isinstance(data, dict):
-        return None, 'is not a JSON object'
-    agent = data.get('agent')
-    return (agent if isinstance(agent, str) else None), None
+def _write_text(path: Path, text: str) -> None:
+    """Write a file through a sibling temp file, so a failed write never truncates it."""
+    temp = path.with_name(path.name + '.tmp')
+    temp.write_text(text, encoding='utf-8')
+    os.replace(temp, path)
 
 
-def scaffold_settings(claude_dir: Path) -> tuple[dict[str, str], bool, str | None]:
-    """Create .claude/settings.json from the template when missing; never overwrite or merge.
+def _agent_of(settings: dict | None) -> str | None:
+    """Return the default ``agent`` a parsed settings object sets, if it is a string."""
+    agent = settings.get('agent') if settings else None
+    return agent if isinstance(agent, str) else None
 
-    Returns (result, orchestrator_default, warning). ``warning`` is set when the project's
-    settings do not make the orchestrator the default agent.
-    """
-    item = '.claude/settings.json'
-    target = claude_dir / 'settings.json'
-    template = TEMPLATES_DIR / 'settings.json'
-    if not target.exists():
-        if not template.is_file():
-            warning = (
-                f'{item} is missing and its template was not found ({template}), so the '
-                f'orchestrator is not the default agent in this project.'
-            )
-            return _result(item, SKIPPED, f'template not found: {template}'), False, warning
-        shutil.copyfile(template, target)
-        detail = 'copied from templates/settings.json; restart the session to apply it'
-        return _result(item, CREATED, detail), True, None
 
-    agent, problem = settings_agent(target)
-    if agent == ORCHESTRATOR_AGENT:
-        return _result(item, EXISTS, 'already present; left as-is'), True, None
-    if problem:
-        reason = f'it {problem}'
-    elif agent:
-        reason = f'its "agent" is "{agent}"'
-    else:
-        reason = 'it does not set "agent"'
-    warning = (
-        f'{item} exists but {reason}, so the orchestrator is not the default agent in this '
-        f'project. The file was left as-is (it is never overwritten or merged). To make the '
-        f'orchestrator the default, add "agent": "{ORCHESTRATOR_AGENT}" to it — the '
-        f'{SCAFFOLD_SKILL} skill writes the full template only when the file is missing.'
+def _agent_warning(reason: str, fix: str) -> str:
+    return (
+        f'{SETTINGS_ITEM} exists but {reason}, so the orchestrator is not the default agent in '
+        f'this project. The file was not changed. {fix}'
     )
-    detail = f'already present; left as-is — "agent" is not "{ORCHESTRATOR_AGENT}"'
-    return _result(item, EXISTS, detail), False, warning
+
+
+def _baseline_note(state: dict) -> str:
+    """Describe a baseline that is missing, unreadable, or older than the template."""
+    if state['baseline'] == settings_merge.BASELINE_MISSING:
+        return f'baseline {BASELINE_ITEM} is missing'
+    if state['baseline'] == settings_merge.BASELINE_INVALID:
+        return f'baseline {BASELINE_ITEM} is not valid JSON'
+    if not state['baseline_current']:
+        return f'baseline {BASELINE_ITEM} is older than the template'
+    return ''
+
+
+def scaffold_settings(claude_dir: Path, *, sync: bool) -> dict:
+    """Create .claude/settings.json when missing; preview or apply a template merge otherwise.
+
+    Returns a dict: ``result`` (the scaffold-result record), ``orchestrator_default``,
+    ``warnings``, ``notes`` (informational lines), ``changes``, ``drift``, ``baseline``,
+    ``synced``, ``baseline_written``, ``backup``, ``error`` and ``template``.
+    """
+    target = claude_dir / settings_merge.SETTINGS_NAME
+    baseline = claude_dir / settings_merge.BASELINE_NAME
+    template_file = settings_merge.template_path(PLUGIN_ROOT)
+    state = settings_merge.evaluate(claude_dir, template_file)
+    template = state['template']
+    out: dict = {
+        'result': None,
+        'orchestrator_default': False,
+        'warnings': [],
+        'notes': [],
+        'changes': [],
+        'drift': False,
+        'baseline': state['baseline'],
+        'synced': False,
+        'baseline_written': False,
+        'backup': None,
+        'error': None,
+        'template': str(template_file),
+    }
+    if os.environ.get(settings_merge.TEMPLATE_ENV):
+        out['notes'].append(
+            f'{settings_merge.TEMPLATE_ENV} is set: using the settings template {template_file} '
+            f'instead of the plugin\'s.'
+        )
+
+    # -- missing: create from the template, and record the template as the baseline ----------
+    if not state['present']:
+        if not template_file.is_file():
+            out['warnings'].append(
+                f'{SETTINGS_ITEM} is missing and its template was not found ({template_file}), '
+                f'so the orchestrator is not the default agent in this project.'
+            )
+            out['result'] = _result(SETTINGS_ITEM, SKIPPED, f'template not found: {template_file}')
+            return out
+        shutil.copyfile(template_file, target)
+        detail = 'copied from templates/settings.json; restart the session to apply it'
+        if template is None:
+            out['warnings'].append(
+                f'The settings template {state["template_problem"]}, so no baseline '
+                f'({BASELINE_ITEM}) was written.'
+            )
+        else:
+            _write_text(baseline, settings_merge.dump(template))
+            out['baseline_written'] = True
+            out['baseline'] = settings_merge.BASELINE_PRESENT
+            detail += f' (baseline recorded in {BASELINE_ITEM})'
+        out['orchestrator_default'] = _agent_of(template) == ORCHESTRATOR_AGENT
+        out['result'] = _result(SETTINGS_ITEM, CREATED, detail)
+        return out
+
+    # -- present but unreadable: never modify it ------------------------------------------
+    if state['project'] is None:
+        out['error'] = f'{SETTINGS_ITEM} {state["project_problem"]}'
+        out['warnings'].append(
+            _agent_warning(
+                f'it {state["project_problem"]}',
+                'Fix the JSON by hand; the settings merge is skipped until the file parses.',
+            )
+        )
+        out['result'] = _result(
+            SETTINGS_ITEM, EXISTS, 'present but not a valid JSON object; left untouched'
+        )
+        return out
+
+    agent = _agent_of(state['project'])
+    out['orchestrator_default'] = agent == ORCHESTRATOR_AGENT
+    reason = f'its "agent" is "{agent}"' if agent else 'it does not set "agent"'
+
+    # -- present, but no usable template: cannot compare ------------------------------------
+    if template is None:
+        if not out['orchestrator_default']:
+            out['warnings'].append(
+                _agent_warning(reason, f'Add "agent": "{ORCHESTRATOR_AGENT}" to it.')
+            )
+        out['result'] = _result(
+            SETTINGS_ITEM,
+            EXISTS,
+            f'already present; drift not checked (template {state["template_problem"]})',
+        )
+        return out
+
+    out['changes'] = settings_merge.sort_changes(state['changes'])
+    out['drift'] = state['drift']
+    baseline_note = _baseline_note(state)
+
+    # -- present, nothing to merge ----------------------------------------------------------
+    if not state['drift']:
+        detail = 'already present; no drift from the template'
+        if baseline_note and sync:
+            _write_text(baseline, settings_merge.dump(template))
+            out['baseline_written'] = True
+            out['changes'] = []
+            detail += f'; baseline recorded in {BASELINE_ITEM}'
+        elif baseline_note:
+            detail += f'; {baseline_note}'
+            out['notes'].append(
+                f'{baseline_note[0].upper()}{baseline_note[1:]}. It is written by the next '
+                f'settings sync (--sync-settings); nothing was written this run.'
+            )
+        if not out['orchestrator_default']:
+            out['warnings'].append(
+                _agent_warning(reason, f'Add "agent": "{ORCHESTRATOR_AGENT}" to it.')
+            )
+        out['result'] = _result(SETTINGS_ITEM, EXISTS, detail)
+        return out
+
+    summary = settings_merge.summarize(state['changes'])
+    merged_default = _agent_of(state['merged']) == ORCHESTRATOR_AGENT
+
+    # -- present with drift: preview only ---------------------------------------------------
+    if not sync:
+        if not out['orchestrator_default']:
+            fix = (
+                f'Syncing the settings (the {SCAFFOLD_SKILL} skill, or --sync-settings) restores '
+                f'"agent": "{ORCHESTRATOR_AGENT}"; to keep a different default agent, set '
+                f'"agent" in {LOCAL_ITEM} instead.'
+                if merged_default
+                else f'Add "agent": "{ORCHESTRATOR_AGENT}" to it.'
+            )
+            out['warnings'].append(_agent_warning(reason, fix))
+        out['result'] = _result(
+            SETTINGS_ITEM,
+            DRIFT,
+            f'differs from the template ({summary}); not changed — preview only',
+        )
+        return out
+
+    # -- present with drift: apply the merge -------------------------------------------------
+    backup = claude_dir / settings_merge.BACKUP_NAME
+    shutil.copyfile(target, backup)
+    _write_text(target, settings_merge.dump(state['merged']))
+    _write_text(baseline, settings_merge.dump(template))
+    out['synced'] = True
+    out['baseline_written'] = True
+    out['backup'] = str(backup)
+    out['drift'] = False
+    out['orchestrator_default'] = merged_default
+    out['result'] = _result(
+        SETTINGS_ITEM,
+        UPDATED,
+        f'merged from the template ({summary}); previous file saved as {BACKUP_ITEM}; '
+        f'restart the session to apply it',
+    )
+    return out
+
+
+def render_settings_changes(reporter: Reporter, settings: dict) -> None:
+    """Print the settings change list (conflicts first) and what to do about it."""
+    changes = settings['changes']
+    if not changes:
+        return
+    applied = settings['synced']
+    conflicts = sum(1 for change in changes if change['kind'] == settings_merge.CONFLICT)
+    kept = sum(1 for change in changes if change['kind'] == settings_merge.KEPT)
+    title = (
+        f'{SETTINGS_ITEM} — changes applied from the template'
+        if applied
+        else f'{SETTINGS_ITEM} — changes a sync would make (preview)'
+    )
+    if not settings['drift'] and not applied:
+        title = f'{SETTINGS_ITEM} — entries the plugin no longer manages (nothing to sync)'
+    reporter.table(
+        title,
+        ['Kind', 'Location', 'Project value', 'Template value', 'Note'],
+        [
+            [
+                change['kind'],
+                change['path'],
+                settings_merge.format_value(change['old']),
+                '(kept)'
+                if change['kind'] == settings_merge.KEPT
+                else settings_merge.format_value(change['new']),
+                change['note'],
+            ]
+            for change in changes
+        ],
+    )
+    if conflicts:
+        verb = 'replaced' if applied else 'would replace'
+        reporter.warning(
+            f'{conflicts} conflict(s): the template value {verb} a value that was changed in '
+            f'this project, because the plugin owns {SETTINGS_ITEM}. To keep your own value, '
+            f'put it in {LOCAL_ITEM}, which Claude Code layers on top.'
+        )
+    if kept:
+        reporter.info(
+            f'{kept} kept: the template dropped the key, but this project changed it, so it '
+            f'stays and is no longer managed by the plugin.'
+        )
+    if settings['baseline'] != settings_merge.BASELINE_PRESENT:
+        state = 'missing' if settings['baseline'] == settings_merge.BASELINE_MISSING else 'invalid'
+        reporter.info(
+            f'The baseline {BASELINE_ITEM} is {state}, so this is an additive merge: entries '
+            f'the template removed cannot be detected, and nothing is removed.'
+            + (' The baseline has now been written.' if applied else ' A sync writes it.')
+        )
+    if applied:
+        reporter.success(
+            f'{SETTINGS_ITEM} synced. The previous file is in {BACKUP_ITEM} (copy it back to '
+            f'undo). Restart the session for the settings to take effect.'
+        )
+    elif settings['drift']:
+        reporter.info('Nothing was changed. Run again with --sync-settings to apply the merge.')
 
 
 def scaffold_settings_local(claude_dir: Path) -> dict[str, str]:
@@ -179,7 +404,7 @@ def scaffold_settings_local(claude_dir: Path) -> dict[str, str]:
     return _result('.claude/settings.local.json', CREATED, 'created with {}')
 
 
-def run(app_dir: Path, *, output: OutputMode) -> None:
+def run(app_dir: Path, *, output: OutputMode, sync_settings: bool = False) -> None:
     """Scaffold the per-project files, render the report, and exit (0 ok, 1 on error)."""
     reporter = Reporter.from_mode(output)
     claude_dir = app_dir / '.claude'
@@ -188,13 +413,15 @@ def run(app_dir: Path, *, output: OutputMode) -> None:
         claude_md = scaffold_claude_md(app_dir)
         claude_local = scaffold_claude_local(app_dir)
         claude_dir_result = scaffold_claude_dir(claude_dir)
-        settings, orchestrator_default, settings_warning = scaffold_settings(claude_dir)
+        settings_info = scaffold_settings(claude_dir, sync=sync_settings)
         settings_local = scaffold_settings_local(claude_dir)
     except OSError as ex:
         message = f'could not scaffold {app_dir}: {ex}'
         reporter.error(message)
         reporter.emit_result({'app_dir': str(app_dir), 'error': message}, exit_code=1)
 
+    settings = settings_info['result']
+    orchestrator_default = settings_info['orchestrator_default']
     results = [claude_md, claude_local, settings, settings_local]
     # The directory is reported only when this run created it; it is not a file, so it does not
     # count toward `scaffolded` on its own (a file created inside it always does).
@@ -205,7 +432,8 @@ def run(app_dir: Path, *, output: OutputMode) -> None:
     updated = [r['item'] for r in results if r['status'] == UPDATED]
     scaffolded = bool(created)
     settings_created = settings['status'] == CREATED
-    warnings = [settings_warning] if settings_warning else []
+    warnings = list(settings_info['warnings'])
+    changes = settings_info['changes']
 
     reporter.rule('TcEx Project Init')
     reporter.table(
@@ -227,6 +455,11 @@ def run(app_dir: Path, *, output: OutputMode) -> None:
             f'.claude/settings.json was just created: restart the session so '
             f'{ORCHESTRATOR_AGENT} becomes the default agent.'
         )
+    render_settings_changes(reporter, settings_info)
+    if sync_settings and not settings_info['synced'] and settings_info['error'] is None:
+        reporter.info(f'--sync-settings: {SETTINGS_ITEM} needed no changes.')
+    for note in settings_info['notes']:
+        reporter.info(note)
     for warning in warnings:
         reporter.warning(warning)
 
@@ -237,6 +470,17 @@ def run(app_dir: Path, *, output: OutputMode) -> None:
             'scaffolded': scaffolded,
             'settings_created': settings_created,
             'orchestrator_default': orchestrator_default,
+            'settings_drift': settings_info['drift'],
+            'settings_changes': changes,
+            'settings_conflicts': sum(
+                1 for change in changes if change['kind'] == settings_merge.CONFLICT
+            ),
+            'settings_baseline': settings_info['baseline'],
+            'settings_synced': settings_info['synced'],
+            'settings_baseline_written': settings_info['baseline_written'],
+            'settings_backup': settings_info['backup'],
+            'settings_error': settings_info['error'],
+            'settings_template': settings_info['template'],
             'warnings': warnings,
             'results': results,
         },
@@ -254,6 +498,14 @@ def main() -> None:
         type=Path,
         default=None,
         help='Root directory of the app (default: current directory)',
+    )
+    parser.add_argument(
+        '--sync-settings',
+        action='store_true',
+        help=(
+            'Apply the previewed template merge to .claude/settings.json (saves the previous '
+            'file as .claude/settings.json.bak). Default: preview only'
+        ),
     )
     parser.add_argument(
         '--output',
@@ -274,7 +526,7 @@ def main() -> None:
         sys.exit(1)
 
     mode = OutputMode.JSON if args.json else OutputMode.parse(args.output)
-    run(app_dir, output=mode)
+    run(app_dir, output=mode, sync_settings=args.sync_settings)
 
 
 if __name__ == '__main__':

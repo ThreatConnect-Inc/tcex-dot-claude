@@ -1,7 +1,7 @@
 ---
 name: env-setup
 description: Gated bootstrap of the local development environment for a TcEx app — installs uv, creates the .venv (python 3.11), and installs the dev toolchain (tcex-cli v1, ruff, bandit, pre-commit, pyupgrade, pytest, ty). Every install or virtualenv action requires explicit user confirmation; nothing is installed or modified without a yes. Invoke when the user wants to set up / bootstrap / repair the project environment, or when the tcex:env-check skill reports a missing .venv, missing uv, or missing tools.
-allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/skills/env-check/*)
+allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/skills/env-check/*), Bash(.venv/bin/python ${CLAUDE_PLUGIN_ROOT}/skills/env-check/*)
 ---
 
 # TcEx Project Setup (gated)
@@ -16,8 +16,15 @@ For every phase guard below, determine current state from a **single, consistent
 pre-allowlisted** command rather than ad-hoc shell one-liners (which change each run and
 re-trigger permission prompts):
 
+Try the `.venv/bin/python` form first, without a separate existence check (any check is another
+command, and a compound one would break the allow-rule match). If it fails because
+`.venv/bin/python` does not exist (first run, no environment yet), use the system `python3`
+form instead. The `enforce-venv` hook blocks `python3` once a `.venv` exists, with a message
+that says how to retry. Run one command at a time, with no pipes or chains:
+
 ```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/skills/env-check/tcex_status.py --json
+.venv/bin/python ${CLAUDE_PLUGIN_ROOT}/skills/env-check/tcex_status.py --json   # .venv exists
+python3 ${CLAUDE_PLUGIN_ROOT}/skills/env-check/tcex_status.py --json            # no .venv yet
 ```
 
 Run it from the app's project root. The script ships with the `tcex` plugin, so it is addressed
@@ -85,6 +92,13 @@ After `uv` is available:
    ```
 5. **Never create or modify the virtual environment without explicit confirmation.** If a
    `.venv` already exists, do not recreate or alter it — report it and continue.
+6. **Python parity.** The `.venv` Python should match `languageVersion` in `install.json`
+   (the status check reports a mismatch as `WARN`). When it differs from 3.11, use that version
+   in the commands above (for example `uv venv --python 3.12`; it is not on the pre-approved
+   list, so expect one prompt). To fix a mismatched existing `.venv`, tell the user it must be
+   recreated, and do it only after they confirm (remove `.venv`, then `uv venv --python <X.Y>`).
+   The `.venv` holds developer tooling only. The packages the app ships live in `deps/` and are
+   built by `.venv/bin/tcex deps`, never by installing into `deps/` by hand.
 
 ---
 
@@ -153,8 +167,10 @@ read-only copy so they don't have to wait for the migration's `tcex deps`.
 Suggest re-running the status check to confirm everything is green:
 
 ```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/skills/env-check/tcex_status.py
+.venv/bin/python ${CLAUDE_PLUGIN_ROOT}/skills/env-check/tcex_status.py
 ```
+
+(The `.venv` exists by now, so use its interpreter.)
 
 ## What this skill does NOT do
 

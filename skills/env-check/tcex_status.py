@@ -9,10 +9,17 @@ structured dashboard:
     0c. Toolchain     — which dev tools (tcex-cli, ruff, bandit, pre-commit, pyupgrade, pytest, ty) are present
     0d. Plugin        — the tcex plugin root this script is running from (informational)
     0e. Project settings — whether <app>/.claude/settings.json exists and sets the orchestrator
-                        as the default agent
+                        as the default agent (WARN when not), and whether it has drifted from
+                        the plugin's settings template (INFO — reported, never a blocker)
     1. App version    — programVersion (+ displayName) from the app config
     2. Python version — the .venv interpreter, the declared languageVersion, system python3
+    2b. Python parity — the .venv Python major.minor vs install.json languageVersion (WARN on
+                        mismatch; skipped without a .venv or a languageVersion)
     3. TcEx version   — the version installed in .venv, else the requirements.txt pin
+    3c. deps vs lock  — pins in requirements.lock (else requirements.txt ==) vs deps/*.dist-info
+                        (WARN on mismatch, INFO when deps/ is not built)
+    3d. deps platform — INFO when deps/ holds wheels built for another OS (never packaged from
+                        a laptop; CI builds the shipped copy on Linux)
     4. Git sync       — current branch, whether it is `develop` (policy), ahead/behind
                         origin/<branch>, and any divergence between `develop` and `main`
 
@@ -24,9 +31,9 @@ This status check is informational: it never switches branches or pushes, and it
 policy deviations and out-of-sync conditions are surfaced as WARN lines, not failures.
 
 This is a pre-virtualenv bootstrap script: it runs at session start before a .venv exists, so
-it uses only the standard library plus the import-safe shared reporter from the plugin's
-scripts/skill_io.py (do not delete it). Launch it with a bare python3 interpreter from the app's
-project root: "python3 <plugin root>/skills/env-check/tcex_status.py [OPTIONS]".
+it uses only the standard library plus the import-safe shared helpers from the plugin's
+scripts/ directory (skill_io.py and settings_merge.py — do not delete them). Launch it from the app's project root with `.venv/bin/python` when a .venv exists, else (first
+run) with a bare python3: "<python> <plugin root>/skills/env-check/tcex_status.py [OPTIONS]".
 
 Options:
     --app-dir PATH   Root directory of the app (default: current directory)
@@ -52,9 +59,10 @@ from pathlib import Path
 # The plugin root is two levels above this script: <plugin root>/skills/<skill>/tcex_status.py.
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 
-# Shared helper lives in <plugin root>/scripts — see scripts/README.md (do not delete).
-# Imported here too: skill_io is import-safe (stdlib only at load), so it is fine pre-venv.
+# Shared helpers live in <plugin root>/scripts — see scripts/README.md (do not delete).
+# Both are import-safe (stdlib only at load), so they are fine pre-venv.
 sys.path.insert(0, str(PLUGIN_ROOT / 'scripts'))
+import settings_merge
 from skill_io import OutputMode, Reporter
 
 # ---------------------------------------------------------------------------
@@ -218,45 +226,65 @@ def check_plugin() -> dict:
 
 
 def check_settings(app_dir: Path) -> dict:
-    """Confirm <app>/.claude/settings.json exists and sets the orchestrator as default agent."""
-    settings = app_dir / '.claude' / 'settings.json'
+    """Check <app>/.claude/settings.json: the default agent (WARN) and template drift (INFO).
+
+    A missing file, an unreadable file, or a default agent other than the orchestrator is a
+    WARN, which affects the verdict. Any other difference from the plugin's settings template
+    is reported at INFO with its counts: it never changes the verdict on its own.
+    """
     hint = f'run the {SCAFFOLD_SKILL} skill'
-    if not settings.is_file():
-        return {
-            'status': WARN,
-            'detail': f'.claude/settings.json not found — {hint} to create it',
-            'present': False,
-            'agent': None,
-            'orchestrator_default': False,
-        }
-    agent = None
-    try:
-        data = json.loads(settings.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        problem = '.claude/settings.json could not be read as JSON'
-    else:
-        value = data.get('agent') if isinstance(data, dict) else None
-        agent = value if isinstance(value, str) else None
+    sync_hint = f'run /{SCAFFOLD_SKILL} to review and sync'
+    state = settings_merge.evaluate(
+        app_dir / '.claude', settings_merge.template_path(PLUGIN_ROOT)
+    )
+    changes = settings_merge.sort_changes(state['changes'])
+    result = {
+        'present': state['present'],
+        'agent': None,
+        'orchestrator_default': False,
+        'drift': state['drift'],
+        'drift_counts': settings_merge.count_kinds(changes),
+        'conflicts': sum(1 for c in changes if c['kind'] == settings_merge.CONFLICT),
+        'baseline': state['baseline'],
+        'changes': changes,
+    }
+    if not state['present']:
+        detail = f'.claude/settings.json not found — {hint} to create it'
+        return {'status': WARN, 'detail': detail, **result}
+    if state['project'] is None:
+        detail = (
+            f'.claude/settings.json {state["project_problem"]} — {ORCHESTRATOR_AGENT} is not '
+            f'the default agent; fix the JSON by hand (it is never modified while it is invalid)'
+        )
+        return {'status': WARN, 'detail': detail, **result}
+
+    value = state['project'].get('agent')
+    agent = value if isinstance(value, str) else None
+    result['agent'] = agent
+    result['orchestrator_default'] = agent == ORCHESTRATOR_AGENT
+
+    drift_text = ''
+    if state['drift']:
+        drift_text = f'settings drift from the plugin template: {settings_merge.summarize(changes)}'
+        if state['baseline'] != settings_merge.BASELINE_PRESENT:
+            drift_text += f' (baseline {state["baseline"]}: additive merge, removals not detected)'
+
+    if agent != ORCHESTRATOR_AGENT:
         problem = (
             f'.claude/settings.json sets "agent" to "{agent}"'
             if agent
             else '.claude/settings.json does not set "agent"'
         )
-    if agent == ORCHESTRATOR_AGENT:
-        return {
-            'status': OK,
-            'detail': f'.claude/settings.json sets the default agent to {ORCHESTRATOR_AGENT}',
-            'present': True,
-            'agent': agent,
-            'orchestrator_default': True,
-        }
-    return {
-        'status': WARN,
-        'detail': f'{problem} — {ORCHESTRATOR_AGENT} is not the default agent; {hint}',
-        'present': True,
-        'agent': agent,
-        'orchestrator_default': False,
-    }
+        detail = f'{problem} — {ORCHESTRATOR_AGENT} is not the default agent'
+        detail += f'; {drift_text} — {sync_hint}' if drift_text else f'; {hint}'
+        return {'status': WARN, 'detail': detail, **result}
+    if drift_text:
+        detail = f'default agent is {ORCHESTRATOR_AGENT}; {drift_text} — {sync_hint}'
+        return {'status': INFO, 'detail': detail, **result}
+    detail = f'.claude/settings.json sets the default agent to {ORCHESTRATOR_AGENT}'
+    if state['template'] is not None:
+        detail += '; no drift from the plugin template'
+    return {'status': OK, 'detail': detail, **result}
 
 
 # ---------------------------------------------------------------------------
@@ -554,6 +582,240 @@ def check_tcex4_reference(app_dir: Path) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Parity checks — local environment vs what CI ships
+#
+#   2b  Python parity        .venv major.minor vs install.json languageVersion   (WARN)
+#   3c  deps vs lock         deps/*.dist-info vs requirements.lock pins          (WARN / INFO)
+#   3d  deps platform        wheels in deps/ built for another OS                (INFO only)
+#
+# `deps/` is what the app ships and is built only by `tcex deps` from requirements.lock; `.venv`
+# holds developer tooling. These checks only read small files; they never run the interpreter
+# (when avoidable) and never modify anything.
+# ---------------------------------------------------------------------------
+
+PARITY_LIST_CAP = 8
+# Cap on dist-info directories read for the platform check (deps/ can hold hundreds of packages).
+PLATFORM_SCAN_CAP = 2000
+
+_PIN_RE = re.compile(r'^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*==\s*([^\s;,]+)$')
+
+
+def _major_minor(version: str | None) -> str | None:
+    """Return 'X.Y' from a version string such as '3.11.9' or '3.11', else None."""
+    match = re.match(r'^\s*(\d+)\.(\d+)', version or '')
+    return f'{match.group(1)}.{match.group(2)}' if match else None
+
+
+def _normalize_name(name: str) -> str:
+    """PEP 503 normalization: lowercase, runs of '-', '_' and '.' become a single '-'."""
+    return re.sub(r'[-_.]+', '-', name).lower()
+
+
+def _venv_cfg_version(app_dir: Path) -> str | None:
+    """Read the venv's Python version from .venv/pyvenv.cfg (`version` or `version_info`)."""
+    cfg = app_dir / '.venv' / 'pyvenv.cfg'
+    if not cfg.is_file():
+        return None
+    try:
+        lines = cfg.read_text(encoding='utf-8', errors='ignore').splitlines()
+    except OSError:
+        return None
+    found: dict[str, str] = {}
+    for line in lines:
+        key, sep, value = line.partition('=')
+        if sep:
+            found[key.strip().lower()] = value.strip()
+    return found.get('version') or found.get('version_info')
+
+
+def _install_json_language_version(app_dir: Path) -> str | None:
+    """Read languageVersion (for example '3.11') from <app>/install.json, if present."""
+    install_json = app_dir / 'install.json'
+    if not install_json.is_file():
+        return None
+    try:
+        data = json.loads(install_json.read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError):
+        return None
+    value = data.get('languageVersion') if isinstance(data, dict) else None
+    return str(value) if value else None
+
+
+def check_python_parity(app_dir: Path, python_result: dict) -> dict | None:
+    """Compare the .venv Python (major.minor) with install.json languageVersion.
+
+    Returns None (no row) when there is no .venv or no languageVersion. The venv version comes
+    from pyvenv.cfg (nothing is executed); the Python check's executed version is the fallback.
+    """
+    if not (app_dir / '.venv' / 'bin' / 'python').is_file():
+        return None
+    required = _install_json_language_version(app_dir)
+    if not required:
+        return None
+    venv_version = _venv_cfg_version(app_dir) or python_result.get('venv_version')
+    venv_mm = _major_minor(venv_version)
+    required_mm = _major_minor(required)
+    if venv_mm is None or required_mm is None:
+        return None
+    match = venv_mm == required_mm
+    if match:
+        detail = f'.venv Python {venv_mm} matches languageVersion {required_mm}'
+    else:
+        detail = (
+            f'.venv Python {venv_mm} does not match languageVersion {required_mm} (install.json)'
+        )
+    return {
+        'status': OK if match else WARN,
+        'detail': detail,
+        'venv': venv_mm,
+        'required': required_mm,
+        'match': match,
+    }
+
+
+def _parse_pins(path: Path) -> dict[str, tuple[str, str]]:
+    """Parse exact `name==version` pins; returns {normalized name: (display name, version)}.
+
+    Skips blank lines, comments, `-` option lines (editable, -r, --hash ...), URL/VCS
+    requirements, and entries with an environment marker (`;`).
+    """
+    pins: dict[str, tuple[str, str]] = {}
+    try:
+        lines = path.read_text(encoding='utf-8', errors='ignore').splitlines()
+    except OSError:
+        return pins
+    for raw in lines:
+        line = re.sub(r'(^|\s)#.*$', '', raw).strip()
+        if not line or line.startswith('-') or ';' in line or '://' in line or ' @ ' in line:
+            continue
+        match = _PIN_RE.match(line)
+        if match:
+            pins[_normalize_name(match.group(1))] = (match.group(1), match.group(2))
+    return pins
+
+
+def _installed_dists(deps_dir: Path) -> dict[str, tuple[str, str]]:
+    """Read deps/*.dist-info names; returns {normalized name: (display name, version)}."""
+    installed: dict[str, tuple[str, str]] = {}
+    for info in deps_dir.glob('*.dist-info'):
+        name, sep, version = info.name[: -len('.dist-info')].rpartition('-')
+        if sep and name:
+            installed[_normalize_name(name)] = (name, version)
+    return installed
+
+
+def _cap(items: list[str]) -> str:
+    shown = ', '.join(items[:PARITY_LIST_CAP])
+    extra = len(items) - PARITY_LIST_CAP
+    return shown + (f', +{extra} more' if extra > 0 else '')
+
+
+def check_deps_vs_lock(app_dir: Path) -> dict | None:
+    """Compare the pins in requirements.lock (else requirements.txt) with deps/*.dist-info.
+
+    Returns None (no row) when neither file holds a pin. Only direct pins are compared: extras,
+    transitive packages not in the lock, and marker-gated entries are ignored.
+    """
+    lock_file = next(
+        (n for n in ('requirements.lock', 'requirements.txt') if (app_dir / n).is_file()), None
+    )
+    if lock_file is None:
+        return None
+    pins = _parse_pins(app_dir / lock_file)
+    if not pins:
+        return None
+    base = {'lock_file': lock_file, 'missing': [], 'mismatched': [], 'not_built': False}
+
+    deps_dir = app_dir / 'deps'
+    if not deps_dir.is_dir():
+        return {
+            'status': INFO,
+            'detail': 'deps/ not built — run `.venv/bin/tcex deps`',
+            'deps_status': 'not_built',
+            **base,
+            'not_built': True,
+        }
+
+    installed = _installed_dists(deps_dir)
+    missing = sorted(disp for key, (disp, _) in pins.items() if key not in installed)
+    mismatched = [
+        {'name': disp, 'locked': ver, 'installed': installed[key][1]}
+        for key, (disp, ver) in sorted(pins.items())
+        if key in installed and installed[key][1] != ver
+    ]
+    result = {**base, 'missing': missing, 'mismatched': mismatched}
+    if not missing and not mismatched:
+        detail = f'deps/ matches {lock_file} ({len(pins)} pins)'
+        return {'status': OK, 'detail': detail, 'deps_status': 'ok', **result}
+
+    parts = []
+    if missing:
+        parts.append(f'{len(missing)} missing from deps/ ({_cap(missing)})')
+    if mismatched:
+        rows = [f'{m["name"]} {m["installed"]} != {m["locked"]}' for m in mismatched]
+        parts.append(f'{len(mismatched)} version mismatch ({_cap(rows)})')
+    detail = f'deps/ differs from {lock_file}: ' + '; '.join(parts)
+    return {'status': WARN, 'detail': detail, 'deps_status': 'mismatch', **result}
+
+
+def _foreign_platform_label(platform: str) -> str | None:
+    """Return a label for a wheel platform tag that is not Linux/any, else None."""
+    plat = platform.lower()
+    if plat == 'any' or plat.startswith(('manylinux', 'musllinux', 'linux')):
+        return None
+    if plat.startswith('macosx'):
+        return 'macOS'
+    if plat.startswith('win'):
+        return 'Windows'
+    return plat
+
+
+def check_deps_platform(app_dir: Path) -> dict | None:
+    """INFO when deps/ holds wheels built for a non-Linux platform (macOS, Windows).
+
+    Reads only the `Tag:` lines of each deps/*.dist-info/WHEEL. Returns None when deps/ is
+    absent or every package is Linux or platform-independent.
+    """
+    deps_dir = app_dir / 'deps'
+    if not deps_dir.is_dir():
+        return None
+    foreign_count = 0
+    platforms: set[str] = set()
+    for info in list(deps_dir.glob('*.dist-info'))[:PLATFORM_SCAN_CAP]:
+        wheel = info / 'WHEEL'
+        if not wheel.is_file():
+            continue
+        try:
+            text = wheel.read_text(encoding='utf-8', errors='ignore')
+        except OSError:
+            continue
+        labels = set()
+        for line in text.splitlines():
+            if line.startswith('Tag:'):
+                tag = line.partition(':')[2].strip()
+                for plat in tag.split('-')[-1].split('.'):
+                    label = _foreign_platform_label(plat)
+                    if label:
+                        labels.add(label)
+        if labels:
+            foreign_count += 1
+            platforms |= labels
+    if not foreign_count:
+        return None
+    names = ' and '.join(sorted(platforms))
+    detail = (
+        f'deps/ was built for {names} ({foreign_count} packages) — fine for local runs; the '
+        f'shipped copy must be built on Linux in CI, never packaged from this machine'
+    )
+    return {
+        'status': INFO,
+        'detail': detail,
+        'foreign_count': foreign_count,
+        'foreign_platforms': sorted(platforms),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Report
 # ---------------------------------------------------------------------------
 
@@ -566,8 +828,11 @@ CHECKS = [
     ('settings', 'Project settings'),
     ('app', 'App version'),
     ('python', 'Python version'),
+    ('python_parity', 'Python parity'),
     ('tcex', 'TcEx version'),
     ('tcex4_reference', 'TcEx 4 ref'),
+    ('deps_lock', 'deps vs lock'),
+    ('deps_platform', 'deps platform'),
     ('git', 'Git sync'),
 ]
 
@@ -576,16 +841,23 @@ REMEDIATION = {
     'uv': 'run the tcex:env-setup skill to install uv',
     'toolchain': 'run the tcex:env-setup skill to install the missing tools',
     'settings': (
-        f'run the {SCAFFOLD_SKILL} skill (it creates .claude/settings.json only when missing; '
-        f'for an existing file, add "agent": "{ORCHESTRATOR_AGENT}" yourself)'
+        f'run the {SCAFFOLD_SKILL} skill (it creates .claude/settings.json when missing; for an '
+        f'existing file it previews a merge of the plugin template and syncs it on request, '
+        f'which restores "agent": "{ORCHESTRATOR_AGENT}")'
     ),
+    'python_parity': 'recreate the .venv with the matching Python using the tcex:env-setup skill',
+    'deps_lock': 'run `.venv/bin/tcex deps` (it rebuilds deps/ from the lock)',
     'git': 'git switch develop (and reconcile divergence with main)',
 }
 
 
 def _warnings(results: dict) -> list[tuple[str, str, dict]]:
     """Return (key, title, result) for every check currently at WARN."""
-    return [(key, title, results[key]) for key, title in CHECKS if results[key]['status'] == WARN]
+    return [
+        (key, title, results[key])
+        for key, title in CHECKS
+        if results.get(key) and results[key]['status'] == WARN
+    ]
 
 
 def _render(results: dict, reporter: Reporter) -> None:
@@ -597,7 +869,9 @@ def _render(results: dict, reporter: Reporter) -> None:
     reporter.line('=' * 60)
     reporter.line('TcEx Project Status')
     for key, title in CHECKS:
-        res = results[key]
+        res = results.get(key)
+        if not res:  # a parity check that does not apply has no row
+            continue
         icon = _ICON.get(res['status'], _ICON[UNKNOWN])
         reporter.line(f'  {icon} {title:<16} {res["status"]:<6} {res["detail"]}')
 
@@ -618,10 +892,36 @@ def _render(results: dict, reporter: Reporter) -> None:
         reporter.line(f'  ⚠️ {title}: {res["detail"]}' + (f'  ->  {hint}' if hint else ''))
 
 
+def _parity_summary(results: dict) -> dict:
+    """Build the `parity` object for --json from the three parity check results."""
+    py = results.get('python_parity')
+    deps = results.get('deps_lock')
+    plat = results.get('deps_platform')
+    return {
+        'python': {
+            'venv': py['venv'] if py else None,
+            'required': py['required'] if py else None,
+            'match': py['match'] if py else None,
+        },
+        'deps': {
+            'status': deps['deps_status'] if deps else 'none',
+            'lock_file': deps['lock_file'] if deps else None,
+            'missing': deps['missing'] if deps else [],
+            'mismatched': deps['mismatched'] if deps else [],
+            'not_built': deps['not_built'] if deps else False,
+        },
+        'platform': {
+            'foreign_count': plat['foreign_count'] if plat else 0,
+            'foreign_platforms': plat['foreign_platforms'] if plat else [],
+        },
+    }
+
+
 def run(app_dir: Path, *, dev_branch: str, do_fetch: bool, output: OutputMode) -> None:
     """Gather every check, render the status, and exit 0 (always — this is informational)."""
     reporter = Reporter.from_mode(output)
     app = check_app(app_dir)
+    python_result = check_python(app_dir, app.get('language_version'))
     results = {
         'app_dir': str(app_dir),
         'venv': check_venv(app_dir),
@@ -630,12 +930,16 @@ def run(app_dir: Path, *, dev_branch: str, do_fetch: bool, output: OutputMode) -
         'plugin': check_plugin(),
         'settings': check_settings(app_dir),
         'app': app,
-        'python': check_python(app_dir, app.get('language_version')),
+        'python': python_result,
+        'python_parity': check_python_parity(app_dir, python_result),
         'tcex': check_tcex(app_dir),
         'tcex4_reference': check_tcex4_reference(app_dir),
+        'deps_lock': check_deps_vs_lock(app_dir),
+        'deps_platform': check_deps_platform(app_dir),
         'git': check_git(app_dir, dev_branch, do_fetch),
     }
 
+    results['parity'] = _parity_summary(results)
     warns = _warnings(results)
     results['ready'] = not warns
     results['warnings'] = [key for key, _, _ in warns]

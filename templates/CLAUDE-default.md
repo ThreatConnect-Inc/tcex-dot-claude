@@ -29,28 +29,41 @@ configuration specialist's output, generated from `app_spec.yml`. Hand-edits via
 Edit/Write tools are **blocked** by a `PreToolUse` hook that ships with the `tcex` plugin
 (`protect-generated-config`); edit `app_spec.yml` and regenerate instead.
 
+## Environments
+
+A TcEx App has two separate Python environments:
+
+- **`deps/`** (and `deps_tests/`) holds the packages the app **ships**. It is built only by
+  `.venv/bin/tcex deps` from `requirements.lock`, never by installing into it by hand. The app
+  runs and tests with `PYTHONPATH=deps:deps_tests`. The shipped copy is built on Linux in CI;
+  never package an app from a machine whose `deps/` was built on another OS.
+- **`.venv`** holds developer tooling only (`tcex-cli`, `ruff`, `bandit`, `pre-commit`,
+  `pyupgrade`, `pytest`, `ty`) and is never shipped.
+
+Run app commands from `.venv/bin/` (`.venv/bin/pytest`, `.venv/bin/ruff`, `.venv/bin/tcex`).
+Do not use `uv run`: it can create or sync an environment other than this project's `.venv`.
+`uv venv` and `uv pip install` are fine for setting up the `.venv`.
+
 ## Running Project Scripts
 
 Launch project python scripts with the local virtualenv interpreter:
 
 ```bash
-.venv/bin/python <script>    # fall back to `python3 <script>` only if no .venv exists
+.venv/bin/python <script>    # fall back to `python3 <script>` only if no .venv exists yet
 ```
 
-This project is set up to expect a local `.venv`. Prefer `.venv/bin/python` (and
-`.venv/bin/<tool>`) over a bare `python3`/`python` so scripts run against the project's
-pinned dependencies. If `.venv` is missing, that is a setup gap worth surfacing.
+This project is set up to expect a local `.venv`. Use `.venv/bin/python` (and
+`.venv/bin/<tool>`) rather than a bare `python3`/`python`, so scripts run with the project's
+tooling. If `.venv` is missing, that is a setup gap worth surfacing.
 
-**Exception — orientation/bootstrap scripts.** Stdlib-only scripts that run *before* a
-`.venv` can exist (`tcex_init.py` and `tcex_status.py`, run at session start by the
-`tcex:project-init` and `tcex:env-check` skills) are launched with
-`python3` directly. They have no project dependencies, and preferring
-`.venv` for the very scripts that run before the venv is created is backwards.
+**First run.** The stdlib-only startup scripts (`tcex_init.py` and `tcex_status.py`, run by the
+`tcex:project-init` and `tcex:env-check` skills) run with `python3` only while no `.venv`
+exists. Once it exists they use `.venv/bin/python` like every other script.
 
-This is **enforced** by a `PreToolUse` hook that ships with the `tcex` plugin
-(`enforce-venv`): once a `.venv` exists, a bare `python`/`python3` that runs project code is blocked in favor of
-`.venv/bin/python`. The hook does not fire before the venv exists (bootstrap phase), for
-`uv run …`, or for the two orientation scripts above.
+This is **enforced** by `PreToolUse` hooks that ship with the `tcex` plugin. Once a `.venv`
+exists, `enforce-venv` blocks a bare `python`/`python3` that runs code, and blocks `uv run`.
+It does not fire before the venv exists (bootstrap phase). `guard-deps-dir` blocks a hand-built
+install into `deps/` or `deps_tests/`.
 
 ## Paths: Project Files vs. Plugin Files
 
@@ -73,8 +86,9 @@ What does live in this project's `.claude/` directory:
 
 | Path | Role |
 | :--- | :--- |
-| `.claude/settings.json` | Shared project settings (default agent, permissions, plugin enablement) — written once by the `tcex:project-init` skill, then owned by the project |
-| `.claude/settings.local.json` | Per-developer settings — not committed |
+| `.claude/settings.json` | Shared project settings (default agent, permissions, plugin enablement) — owned by the plugin: written by the `tcex:project-init` skill, which also merges later template changes into it after the user approves. Do not hand-edit it for personal preferences |
+| `.claude/tcex-settings-base.json` | Baseline for that merge (the settings template last applied) — committed with `settings.json`, never edited by hand |
+| `.claude/settings.local.json` | Per-developer settings, layered on top of `settings.json` — put personal or machine-specific settings here; not committed |
 | `.claude/plans/` | Plan files written by the orchestrator — working notes, not committed |
 | `.claude/cache/` | Read-only caches such as the TcEx 4 reference bridge — not committed |
 
