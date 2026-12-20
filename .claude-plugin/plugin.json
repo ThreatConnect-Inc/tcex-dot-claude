@@ -1,0 +1,18 @@
+{
+  "name": "tcex",
+  "version": "1.0.0",
+  "description": "Multi-agent workflow for building, migrating, configuring, and reviewing ThreatConnect TcEx 4 Playbook Apps.",
+  "author": {
+    "name": "ThreatConnect, Inc."
+  },
+  "homepage": "https://github.com/ThreatConnect-Inc/tcex-dot-claude",
+  "repository": "https://github.com/ThreatConnect-Inc/tcex-dot-claude",
+  "license": "Apache-2.0",
+  "keywords": [
+    "tcex",
+    "threatconnect",
+    "playbook-app",
+    "multi-agent",
+    "python"
+  ]
+}

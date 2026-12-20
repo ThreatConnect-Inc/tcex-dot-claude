@@ -1,40 +1,25 @@
-# Ephemeral agent state
-agent-memory/
-worktrees/
+# tcex-dot-claude — the `tcex` Claude Code plugin and its single-plugin marketplace.
+#
+# Everything tracked here ships to users as the plugin (agents/, skills/, hooks/, commands/,
+# patterns/, references/, scripts/, templates/, .claude-plugin/). Per-app working state (plans,
+# caches, the one-time .initialized marker, settings) lives in each app's own .claude/
+# directory, never in this repository.
 
-# One-time bootstrap marker (created on first run; must never be committed)
-.initialized
-
-# Planning documents (local working notes): keep the directory, never commit its contents
-plans/*
-!plans/.gitkeep
-
-# Local / machine-specific settings
+# Local / machine-specific settings and secrets
 settings.local.json
 .env
 
 # Workflow run journals and agent transcripts
 *.jsonl
 
-# Scratch and cache directories
-cache/
-tmp/
-
-# project file ignores for the tcex-dot-claude project
+# Python bytecode and editor history
 *.pyc
 .history/
-# Keep the local .claude/ working dir out of the deliverable, but commit ONLY the developer-memory
-# shim (.claude/CLAUDE.md) so teammates who clone this repo auto-load the dev guide. The root
-# CLAUDE.md stays ignored — committed, it would deploy to <app>/.claude/CLAUDE.md and auto-load.
+
+# Maintainer-only Claude Code config for working ON this repository. Keep the local .claude/
+# working dir out of the plugin, but commit the developer-memory shim (.claude/CLAUDE.md) so
+# teammates who clone this repo auto-load the dev guide. The root CLAUDE.md stays ignored: it is
+# a local file, and Claude Code does not load a plugin's root CLAUDE.md for users anyway.
 .claude/*
 !.claude/CLAUDE.md
 /CLAUDE.md
-
-# Share the maintainer tooling skill `tcex-dot-claude-sync` with other template maintainers, while
-# keeping the rest of the local .claude/ working dir (other local skills, agent-memory, plans,
-# settings.local.json, …) ignored. Git requires re-including each parent dir before the leaf, then
-# `.claude/skills/*` re-ignores sibling local skills so ONLY this one is tracked. To share another
-# .claude/ artifact later, add a matching negation here deliberately (allowlist, not blanket).
-!.claude/skills/
-.claude/skills/*
-!.claude/skills/tcex-dot-claude-sync/

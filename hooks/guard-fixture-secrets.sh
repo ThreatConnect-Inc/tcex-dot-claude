@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 # PreToolUse hook — block literal secret values in app_inputs.d/*.json test fixtures.
 #
-# Claude Code runs this before Write / Edit / MultiEdit (restricted by the matcher). It blocks
+# Wired by the tcex plugin's hooks/hooks.json. Claude Code runs this before Write / Edit /
+# MultiEdit (restricted by the matcher) in every project where the plugin is enabled, so it does
+# nothing unless the project is a TcEx app (see lib.sh). In a TcEx app it blocks
 # any attempt to stage a LITERAL value for a parameter marked `encrypt: true` in app_spec.yml
 # inside an app_inputs.d/*.json fixture. Such values must live in .env and be referenced as
-# ${env.KEY}. This is the deterministic guarantee behind the tcex-app-build-inputs convention.
+# ${env.KEY}. This is the deterministic guarantee behind the tcex:test-inputs convention.
 #
-# Scope: only files matching */app_inputs.d/*.json. Everything else exits 0 silently.
+# Scope: only files matching */app_inputs.d/*.json, in a TcEx app project. Everything else exits
+# 0 silently.
+#
+# Paths: the app's interpreter and app_spec.yml come from the project root; the validator
+# (tcex_check_app_inputs.py) ships with the plugin and is located under the plugin root.
 #
 # Coverage:
 #   - Write: the full candidate file (.tool_input.content) is validated as JSON by
@@ -27,7 +33,16 @@ set -u
 
 command -v jq >/dev/null 2>&1 || exit 0
 
+# Shared helpers (project-root resolution + the TcEx-app guard). Fail open if unavailable.
+# shellcheck source=hooks/lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
+
 payload="$(cat)"
+
+# Not a TcEx app: nothing to guard.
+project_dir="$(tcex_project_dir "$payload")"
+tcex_is_app "$project_dir" || exit 0
+
 file_path="$(printf '%s' "$payload" | jq -r '.tool_input.file_path // empty' 2>/dev/null)"
 [ -n "$file_path" ] || exit 0
 
@@ -37,11 +52,8 @@ case "$file_path" in
   *) exit 0 ;;
 esac
 
-project_dir="${CLAUDE_PROJECT_DIR:-$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null)}"
-project_dir="${project_dir:-$PWD}"
-
 py="$project_dir/.venv/bin/python"
-script="$project_dir/.claude/skills/tcex-app-build-inputs/tcex_check_app_inputs.py"
+script="$(tcex_plugin_root)/skills/test-inputs/tcex_check_app_inputs.py"
 spec="$project_dir/app_spec.yml"
 
 warn() {

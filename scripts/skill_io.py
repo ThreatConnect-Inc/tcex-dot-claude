@@ -1,9 +1,9 @@
-"""Shared output and reporting helper for the `.claude` skill scripts.
+"""Shared output and reporting helper for the tcex plugin's skill scripts.
 
 IMPORTANT — DO NOT DELETE. This module is imported at runtime by the Python scripts under
-`.claude/skills/` (each adds this directory to ``sys.path`` and imports ``skill_io``). It is a
+`skills/` (each adds this directory to ``sys.path`` and imports ``skill_io``). It is a
 library, not a command, so it has no ``__main__`` block and will look "unused" to a casual
-search. See ``.claude/scripts/README.md`` for the full list of consumers.
+search. See ``scripts/README.md`` for the full list of consumers.
 
 Design constraints (deliberate):
 

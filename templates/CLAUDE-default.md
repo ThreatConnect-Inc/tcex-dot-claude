@@ -1,0 +1,186 @@
+# TcEx Playbook App
+
+**Type:** TcEx 4 Playbook App (Python)
+
+## Key Files
+
+| File | Role |
+| :--- | :--- |
+| `app.py` | Main app logic — extends `PlaybookApp`, implements each `tc_action` |
+| `app_inputs.py` | Pydantic v2 `BaseModel` definitions — one model per action |
+| `app_spec.yml` | **Single source of truth** — all params, outputs, layout, versioning |
+| `install.json` | **Generated** — do not edit directly; produced by `tcex spec-tool` |
+| `layout.json` | **Generated** — do not edit directly; produced by `tcex spec-tool` |
+| `tcex.json` | **Generated** — do not edit directly; produced by `tcex spec-tool` |
+| `job.json` (incl. `<prefix>.job.json`) | **Generated** — do not edit directly; produced by `tcex spec-tool` |
+| `README.md` | **Generated** — do not edit directly; produced by `tcex spec-tool` |
+| `deps/` | Vendored pure-Python packages — already on `sys.path` at runtime; do not install these into `.venv` |
+
+## Generating Derived Files
+
+After any change to `app_spec.yml`, regenerate derived files:
+
+```bash
+.venv/bin/tcex spec-tool --install-json --layout-json --readme-md --tcex-json --overwrite
+```
+
+Never edit `install.json`, `layout.json`, `tcex.json`, or `job.json` by hand — they are the
+configuration specialist's output, generated from `app_spec.yml`. Hand-edits via the
+Edit/Write tools are **blocked** by a `PreToolUse` hook that ships with the `tcex` plugin
+(`protect-generated-config`); edit `app_spec.yml` and regenerate instead.
+
+## Running Project Scripts
+
+Launch project python scripts with the local virtualenv interpreter:
+
+```bash
+.venv/bin/python <script>    # fall back to `python3 <script>` only if no .venv exists
+```
+
+This project is set up to expect a local `.venv`. Prefer `.venv/bin/python` (and
+`.venv/bin/<tool>`) over a bare `python3`/`python` so scripts run against the project's
+pinned dependencies. If `.venv` is missing, that is a setup gap worth surfacing.
+
+**Exception — orientation/bootstrap scripts.** Stdlib-only scripts that run *before* a
+`.venv` can exist (`tcex_init.py` and `tcex_status.py`, run at session start by the
+`tcex:project-init` and `tcex:env-check` skills) are launched with
+`python3` directly. They have no project dependencies, and preferring
+`.venv` for the very scripts that run before the venv is created is backwards.
+
+This is **enforced** by a `PreToolUse` hook that ships with the `tcex` plugin
+(`enforce-venv`): once a `.venv` exists, a bare `python`/`python3` that runs project code is blocked in favor of
+`.venv/bin/python`. The hook does not fire before the venv exists (bootstrap phase), for
+`uv run …`, or for the two orientation scripts above.
+
+## Paths: Project Files vs. Plugin Files
+
+The agents, skills, hooks, and reference docs for this workflow are **not in this project** —
+they ship with the `tcex` Claude Code plugin, which Claude Code installs and updates outside
+the project tree. Two rules follow:
+
+- **Project files** — the agent's working directory is always the **project root**, so
+  reference the app's own files with **relative paths** (`app.py`, `app_spec.yml`,
+  `.claude/plans/...`) in instructions and Bash commands. The `Read`/`Edit`/`Write` tools take
+  absolute paths by contract — the agent derives those from the project root.
+  `$CLAUDE_PROJECT_DIR` is reliable **only inside hooks** (it is empty in normal Bash tool
+  calls), so do not use it elsewhere.
+- **Plugin files** — never guess or hard-code a path to a plugin script or reference doc.
+  Invoke the owning skill by its namespaced name (for example, run the `tcex:lint-patterns`
+  skill) or delegate to the owning agent (for example `tcex:spec-specialist`);
+  the skill's own instructions carry the correct script path.
+
+What does live in this project's `.claude/` directory:
+
+| Path | Role |
+| :--- | :--- |
+| `.claude/settings.json` | Shared project settings (default agent, permissions, plugin enablement) — written once by the `tcex:project-init` skill, then owned by the project |
+| `.claude/settings.local.json` | Per-developer settings — not committed |
+| `.claude/plans/` | Plan files written by the orchestrator — working notes, not committed |
+| `.claude/cache/` | Read-only caches such as the TcEx 4 reference bridge — not committed |
+
+## Session Start (startup wizard)
+
+Startup lives in the **`tcex:start`** skill (the tcex plugin's SessionStart
+hook requests it at the start of a new session; it can also be re-run on demand with
+`/tcex:start`). It is
+**stateless** and user-driven: it silently runs the `tcex:project-init` skill
+(idempotent scaffolder; reports `scaffolded`), then presents
+a single multi-select prompt — **Overview / Project status / Setup** — and runs the chosen actions
+in canonical order before asking what to work on. The prompt uses `AskUserQuestion`
+(multi-select) when available (options render unchecked — the tool has no pre-selected
+default), falling back to a typed-numbers prompt (e.g. when running as a sub-agent).
+
+## Asking the User to Choose
+
+When asking the user to choose between options, prefer the `AskUserQuestion` tool so the
+choices render as a selectable menu. Fall back to a short **numbered text menu** when
+`AskUserQuestion` is unavailable — it requires the main Claude instance with the tool
+granted in the agent's `tools:` list, and **sub-agents cannot call it**. Either way, the
+choices only *offer* actions; never run a gated action (install, venv change, branch switch)
+without the user's explicit selection.
+
+**Make choices deterministic:**
+- **List the recommended/default option first** and mark it `(Recommended)` — the first
+  option is the highlighted default. Order the rest most- to least-likely. (`AskUserQuestion`
+  always appends its own free-text "type something" escape — that is the tool's, not yours.)
+- **Self-explanatory labels + descriptions.** Put the *why* (and any trade-off) in the
+  option's description, not cryptic implementation jargon in the question stem — e.g. don't
+  put "(git-ignored, not runnable)" in the question; say it plainly in the option.
+- **Keep wording stable** across runs so the same decision always reads the same way.
+
+## Multi-Agent System
+
+This project uses a coordinated agent team provided by the `tcex` plugin. **All requests enter
+through the `tcex:orchestrator` agent** (the default agent set in
+`.claude/settings.json`), which routes to the appropriate specialist.
+
+```
+User Request
+  └─► tcex:orchestrator                 (analyzes, decomposes, delegates)
+        ├─► tcex:architect              (new app / major feature design)
+        ├─► tcex:migrator               (TcEx 2/3 → 4 conversions)
+        ├─► tcex:spec-specialist        (app_spec.yml, config validation)
+        ├─► tcex:engineer               (implementation, bug fixes, new actions)
+        ├─► tcex:release-reviewer       (release-readiness audit)
+        └─► tcex:plan-reviewer          (adversarial plan review before approval)
+```
+
+For plan-required work the orchestrator runs Discovery (`AskUserQuestion`) when warranted,
+writes the plan to `.claude/plans/YYYY-MM-DD/`, then has `tcex:plan-reviewer`
+adversarially review it (severity-graded findings) at a user-chosen depth — **Skip**, **Quick**
+(single pass), **Normal** (≤ 2 rounds), or **Deep Dive** (iterate toward `CLEAN`, ≤ 5 rounds) —
+**before** presenting it for approval. Plans carry `## Acceptance Criteria` +
+`## Human Acceptance Criteria`, verified and checked off after implementation.
+
+### Routing Guide
+
+| Request type | Primary agent |
+| :----------- | :------------ |
+| Design a new app or major feature | `tcex:architect` |
+| Migrate code from TcEx 2 or 3 | `tcex:migrator` |
+| Update `app_spec.yml`, add params/outputs, validate config | `tcex:spec-specialist` |
+| Add a new action, fix a bug, enhance existing logic | `tcex:engineer` |
+| Multi-step work spanning config + implementation | Orchestrator coordinates both |
+| Release readiness check, quality audit before tagging | `tcex:release-reviewer` |
+
+### Agent Principles
+
+- **Context isolation**: each agent receives only what it needs — no cross-contamination of reasoning between phases.
+- **Output to disk**: agents write findings and plans to this project's `.claude/` subdirectories (such as `.claude/plans/`) so the orchestrator can read them without re-running the agent.
+- **Orchestrator synthesizes**: the orchestrator owns the final response; specialists own their domains.
+
+## Project-Specific Guidance
+
+App identity (name, purpose) and any app-specific conventions — such as custom output/design patterns or vendored dependencies — live in `CLAUDE.local.md`. That file is per-app and is **not** copied between apps. Read it for the specifics of this app.
+
+## TcEx Reference Sources
+
+The reference docs ship with the `tcex` plugin, not with this project, so reach them through
+the agent or skill that owns them rather than by file path:
+
+- **Framework reference** (input/output types, runtime behavior) — owned by the
+  `tcex:engineer`, `tcex:migrator`, and
+  `tcex:architect` agents.
+- **CLI reference** (`tcex` commands and flags) — owned by the
+  `tcex:spec-specialist` agent and the `tcex:spec-sync` and
+  `tcex:migrate-to-v4` skills.
+- **app_spec reference** (`app_spec.yml` schema) — owned by the `tcex:spec-sync` skill.
+
+### TcEx 4 Reference Resolution
+
+When an agent needs to ground against the TcEx 4 framework source (planning, validation,
+design), use the most exact reference available, in this order:
+
+1. **`deps/tcex`** — *only if it is TcEx 4.x* (the vendored runtime version produced by
+   `tcex deps`). On a not-yet-migrated TcEx 2 app this is 2.x — skip it.
+2. **`.claude/cache/tcex4-ref/tcex`** — the read-only reference bridge (see the
+   `tcex:env-setup` skill). Installed `--no-deps`, so it is source-for-reading,
+   **not runnable**.
+3. If neither tier 1 nor 2 is present, **create the bridge** (tier 2) via the reference step of
+   the `tcex:env-setup` skill — it is the portable fallback. When you need
+   concepts rather than source, the framework and app_spec **references above** describe the
+   available input/output types and runtime behavior.
+
+Grounding (reading source) must never wait on `tcex deps`. A *runnable* TcEx 4 comes from the
+`tcex deps` output (tier 1) at migration time; once it exists, tier 1 wins and tier 2 is
+redundant.

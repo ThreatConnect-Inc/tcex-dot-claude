@@ -572,7 +572,7 @@ tcex migrate [OPTIONS]
 - Handles import replacements (e.g., `from tcex.decorators` -> `from tcex.app.decorator`).
   - **Limitation:** only the **module-path** form is rewritten. The **top-level** decorator import
     `from tcex import OnException, OnSuccess, ReadArg` has no rule — the CLI emits a truncated,
-    invalid `from tcex.app import` line. The `tcex-app-migrate` skill's
+    invalid `from tcex.app import` line. The `tcex:migrate-to-v4` skill's
     `tcex_fix_decorator_imports.py` repairs this post-migrate (rewrites surviving decorators to
     `from tcex.app.decorator import …`; flags unmappable ones such as `ReadArg` for step-10).
 - Handles code pattern replacements (e.g., `self.args` -> `self.in_`, `self.tcex.v3.` -> `self.tcex.api.tc.v3.`).

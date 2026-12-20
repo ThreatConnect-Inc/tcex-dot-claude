@@ -1,0 +1,16 @@
+{
+  "name": "tcex-dot-claude",
+  "owner": {
+    "name": "ThreatConnect, Inc."
+  },
+  "metadata": {
+    "description": "Claude Code plugin marketplace for ThreatConnect TcEx Playbook App development."
+  },
+  "plugins": [
+    {
+      "name": "tcex",
+      "source": "./",
+      "description": "Multi-agent workflow for building, migrating, configuring, and reviewing ThreatConnect TcEx 4 Playbook Apps."
+    }
+  ]
+}

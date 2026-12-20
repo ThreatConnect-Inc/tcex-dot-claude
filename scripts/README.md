@@ -1,7 +1,7 @@
-# `.claude/scripts/` — shared runtime helpers for skill scripts
+# `scripts/` — shared runtime helpers for skill scripts
 
 **⚠️ DO NOT DELETE. These modules are imported at runtime by the Python scripts under
-`.claude/skills/`.** They have no `__main__` block, so a casual search may make them look
+`skills/`.** They have no `__main__` block, so a casual search may make them look
 "unused" — they are libraries, not commands.
 
 ## `skill_io.py`
@@ -26,24 +26,26 @@ directory) and imports `skill_io`:
 import sys
 from pathlib import Path
 
-# Shared helper lives in <repo>/.claude/scripts — see .claude/scripts/README.md (do not delete).
+# Shared helper lives in <plugin root>/scripts — see scripts/README.md (do not delete).
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 from skill_io import OutputMode, Reporter  # noqa: E402
 ```
 
-`parents[2]` from `.claude/skills/<skill>/<script>.py` is `.claude/`, so `… / 'scripts'` is
-this directory.
+`parents[2]` from `skills/<skill>/<script>.py` is the plugin root, so `… / 'scripts'` is this
+directory. Anchoring on `__file__` is what keeps the import working from Claude Code's plugin
+cache, whatever the working directory.
 
 ## Consumers
 
 | Skill | Script(s) | CLI / output |
 | :---- | :-------- | :----------- |
-| `tcex-app-project-scaffold` | `tcex_init.py` | **bootstrap (pre-venv, stdlib + argparse)** |
-| `tcex-app-project-status` | `tcex_status.py` | **bootstrap (pre-venv, stdlib + argparse)** |
-| `tcex-app-configure` | `tcex_validate.py`, `tcex_regen_config.py` | typer + rich |
-| `tcex-app-review` | `tcex_check_release.py`, `tcex_check_self_serve.py` | typer + rich |
-| `tcex-app-migrate` | `tcex_migrate_run.py`, `tcex_bootstrap_app_spec.py`, `tcex_bump_versions.py`, `tcex_fix_decorator_imports.py`, `tcex_cleanup_legacy.py`, `tcex_bump_requirements.py` (step 4 regenerate runs `tcex-app-configure/tcex_regen_config.py`) | typer + rich |
-| `tcex-app-plan` | `tcex_plan_new.py` | typer + rich |
-| `tcex-app-lint` | `tcex_lint.py` | typer + rich |
+| `project-init` | `tcex_init.py` | **bootstrap (pre-venv, stdlib + argparse)** |
+| `env-check` | `tcex_status.py` | **bootstrap (pre-venv, stdlib + argparse)** |
+| `spec-sync` | `tcex_validate.py`, `tcex_regen_config.py` | typer + rich |
+| `release-check` | `tcex_check_release.py`, `tcex_check_self_serve.py` | typer + rich |
+| `migrate-to-v4` | `tcex_migrate_run.py`, `tcex_bootstrap_app_spec.py`, `tcex_bump_versions.py`, `tcex_fix_decorator_imports.py`, `tcex_cleanup_legacy.py`, `tcex_bump_requirements.py` (step 4 regenerate runs `spec-sync/tcex_regen_config.py`) | typer + rich |
+| `plan` | `tcex_plan_new.py` | typer + rich |
+| `lint-patterns` | `tcex_lint.py` | typer + rich |
+| `test-inputs` | `tcex_check_app_inputs.py` | argparse (+ PyYAML; runs under `.venv`) |
 
 When you add a new skill script, import `skill_io` the same way and add it to this table.

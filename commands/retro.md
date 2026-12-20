@@ -33,8 +33,9 @@ Hold the candidate list internally — do not output it yet.
 
 For each candidate, apply these tests before acting. Drop anything that fails.
 
-1. **Already documented?** Read `CLAUDE.md` and the relevant agent files in `.claude/agents/`
-   that could cover this. If the content is already captured, drop it — do not duplicate.
+1. **Already documented?** Read `CLAUDE.md`, `CLAUDE.local.md`, and the relevant tcex plugin
+   agent files in `${CLAUDE_PLUGIN_ROOT}/agents/` that could cover this. If the content is
+   already captured, drop it — do not duplicate.
 
 2. **Ephemeral?** One-time operational steps, debug output, or context that only applies
    to this session → drop it.
@@ -48,29 +49,30 @@ What survives all three tests is the action list.
 
 ## Step 3 — Classify & Apply
 
-For each item on the action list, pick one destination and write it immediately:
+For each item on the action list, pick one destination. Write project-side destinations
+immediately; **never edit the installed tcex plugin** (anything under `${CLAUDE_PLUGIN_ROOT}`) —
+it is a read-only cache that the next plugin update overwrites.
 
 | Destination | Use for |
 |---|---|
 | **`CLAUDE.md`** | Project-wide rules, app structure decisions, and gotchas relevant to any agent or session |
-| **`.claude/agents/tcex-app-orchestrator.md`** | Routing rules, coordination patterns, or multi-specialist workflow decisions |
-| **`.claude/agents/tcex-app-configuration-specialist.md`** | app_spec.yml field quirks, spec-tool behaviors, validation rules |
-| **`.claude/agents/tcex-app-migrator.md`** | Migration patterns, deprecated API discoveries, TcEx version-specific gotchas |
-| **`.claude/agents/tcex-app-playbook-engineer.md`** | TcEx 4 implementation patterns, coding conventions, anti-patterns discovered |
-| **`.claude/references/tcex/`** | Factual TcEx reference content (framework APIs, CLI flags, spec schema details) |
-| **`.claude/references/code/`** | Language or testing reference content applicable across apps |
-| **`CLAUDE.local.md`** | Personal/private context — local paths, current focus, WIP notes that should not be committed |
+| **`CLAUDE.local.md`** | App-specific learnings that apply to this app only, plus personal/private context — local paths, current focus, WIP notes that should not be committed |
 | **Project memory** | Narrow, session-specific insights too specific for any of the above |
+| **Upstream proposal** (draft only — do not write to the plugin) | Improvements to the shared tcex plugin itself, i.e. anything that belongs in a plugin agent (`agents/orchestrator.md`, `agents/spec-specialist.md`, `agents/migrator.md`, `agents/engineer.md`) or a plugin reference (`references/tcex/`, `references/code/`) |
 
-When deciding between **`CLAUDE.md`** and an **agent file**: ask "which agents need this?"
-If only one specialist needs it (e.g. only the configuration specialist needs a particular
-app_spec.yml rule), put it in that agent's file. If multiple agents or the orchestrator
-need it, put it in `CLAUDE.md`.
+When deciding between a **project file** and an **upstream proposal**: ask "would every TcEx
+app benefit from this?" If it only matters for this app, put it in `CLAUDE.md` (shared with
+the team) or `CLAUDE.local.md` (app-specific or private). If it is a general routing rule,
+app_spec.yml quirk, migration pattern, TcEx 4 coding convention, or TcEx reference fact, draft
+an upstream proposal — and, when the current app needs it before the plugin is updated, also
+record it in `CLAUDE.local.md` so the next session has it.
 
-When deciding between an **agent file** and a **reference file**: agent files contain
-behavioral rules ("always do X", "never do Y"). Reference files contain facts and lookup
-tables (field schemas, type mappings, CLI flags). If it's a rule, it belongs in an agent
-file. If it's a fact an agent should look up, it belongs in a reference file.
+For each **upstream proposal**, draft the change as text in the Step 4 report: the target file
+(path relative to the plugin root) and the exact text to add or change. For the target, agent
+files contain behavioral rules ("always do X", "never do Y"); reference files contain facts and
+lookup tables (field schemas, type mappings, CLI flags). The user raises it at
+https://github.com/ThreatConnect-Inc/tcex-dot-claude (issue or pull request); it reaches this
+project when the plugin is updated (`claude plugin marketplace update tcex-dot-claude`).
 
 Writing guidelines:
 - Be concise and concrete — prefer a two-line rule with an example over a five-sentence
@@ -82,10 +84,14 @@ Writing guidelines:
 
 ## Step 4 — Report
 
-Present a summary in two sections, one line per entry:
+Present a summary in three sections, one line per entry (omit **Proposed upstream** when it
+is empty):
 
 **Applied:**
 1. ✅ [Category] Brief description → [Destination] what was added or changed
+
+**Proposed upstream** (tcex plugin — not applied; raise at https://github.com/ThreatConnect-Inc/tcex-dot-claude):
+1. 📤 [Category] Brief description → [plugin file] followed by the drafted text
 
 **Skipped:**
 1. ⏭️ Brief description → reason (already documented / ephemeral / not worth persisting)
