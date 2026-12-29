@@ -66,9 +66,9 @@ Run both scripts (above). `tcex_check_release.py` exit `1` means a mechanical BL
 reports; the scripts have surfaced the facts — you rate them in R2–R4 and the self-serve step.
 
 **Package contents (check I) — BLOCKER.** `tcex package` copies `.claude/`, `CLAUDE.md`, and
-`CLAUDE.local.md` into the app unless `package.excludes` in `tcex.json` lists them, so settings
-and team notes reach customers. Add the entries as described under *Changing package.excludes*,
-then re-run the check. A package already built or released with
+`CLAUDE.local.md`, and `commit-message.txt` into the app unless `package.excludes` in
+`tcex.json` lists them, so settings and team notes reach customers. Add the entries as described
+under *Changing package.excludes*, then re-run the check. A package already built or released with
 them should be inspected for secrets; tell the user.
 
 **Package archive (check J).** Opens the newest `.tcx` in `target/` and judges file names and
@@ -89,7 +89,8 @@ must cover the plugin's working files (plans, caches, local settings); recommend
 `tcex:up --sync-gitignore`, and for committed plans `git rm -r --cached .claude/plans` (the user
 runs it). H: linting and formatting are ruff's job; a `.pre-commit-config.yaml` that still runs
 pylint, black, isort, pydocstyle, flake8, autopep8 or yapf gets a remediation step to switch to
-the `ruff` and `ruff-format` hooks of the current app template. A pre-commit "environment gap"
+the `ruff` and `ruff-format` hooks of the current app template. Leftover `# pylint:` comments
+are removed with `tcex:cleanup`. A pre-commit "environment gap"
 (a hook's program missing from `.venv`) is not a code failure: say which program, and recommend
 `tcex:setup` or replacing the hook — never install packages from the review.
 
@@ -118,7 +119,7 @@ exception is `package.excludes`, which `app_spec.yml` does not carry and spec-to
 it only with this script, from the app root:
 
 ```bash
-.venv/bin/python ${CLAUDE_SKILL_DIR}/tcex_package_excludes.py --add .claude CLAUDE.md CLAUDE.local.md
+.venv/bin/python ${CLAUDE_SKILL_DIR}/tcex_package_excludes.py --add .claude CLAUDE.md CLAUDE.local.md commit-message.txt
 ```
 
 It previews. Show the user the changes and run it again with `--apply` only on their yes;
@@ -138,7 +139,7 @@ The release script lists every exit path. For **each**, rate it. A failure messa
 | `self.tcex.exit.exit(1, 'Config File must be a binary variable or a file variable.')` — names the bad input and what is valid | **PASS** | User knows exactly what to fix |
 | `@OnException(exit_msg='Encountered an error creating bucket.')` **with** a specific `except` block below it that exits with detail | **WARNING** | Generic decorator message is acceptable as a fallback when the specific block provides detail |
 | `@OnException(exit_msg='Encountered an error.')` with **no** specific `except` block to add detail | **BLOCKER** | User gets nothing actionable |
-| Exits on an error but does **not** log it (no `self.log.exception(...)` in the block) | **WARNING** | The traceback must reach the TC logs for post-mortem debugging |
+| Exits on an error but does **not** log it (no `traceback.format_exc()` in a log message in the block) | **WARNING** | The traceback must reach the TC logs for post-mortem debugging |
 | `@OnSuccess(exit_msg=...)` that is blank or a placeholder | **WARNING** | Success message should confirm what happened |
 
 What "actionable" means, by error class:
@@ -159,7 +160,8 @@ The release script flags these from source (cross-reference
 | Bare `except:` | **BLOCKER** | Catch a specific exception type |
 | `except ...: pass` (silent suppression) | **BLOCKER** | Handle it, or use `contextlib.suppress()` with a comment saying why |
 | `except Exception:` / `except BaseException:` | **WARNING** | Narrow to the specific exception unless there is a documented reason |
-| `log.error` / `log.warning` / `log.debug` inside an `except` block | **WARNING** | Use `log.exception` — it appends the full traceback |
+| Logging in an `except` block without the traceback (`log-without-traceback`) | **WARNING** | Put it in the message: `self.log.error(f'action=..., status=failed\n{traceback.format_exc()}')` |
+| `log.exception(...)` (`log-exception`) | **WARNING** | Same form. TcEx sends only the message to the platform, so the traceback is lost there, and it is not secret-masked in `app.log` |
 
 ## R4 — Work the `app_spec.yml` checklist
 
@@ -207,7 +209,7 @@ read the surrounding code to confirm.
 | Bucket | Examples | What the message must do |
 | :----- | :------- | :----------------------- |
 | **User-addressable** | bad input, malformed data, missing field, wrong URL/path, auth/credential/config issue, permission/policy denial the user controls | name **what** went wrong, **why**, and the **concrete fix** the user can apply |
-| **Non-user-addressable** | internal bug, unexpected exception, infrastructure failure | a generic message is acceptable **only if** the traceback is logged via `log.exception` |
+| **Non-user-addressable** | internal bug, unexpected exception, infrastructure failure | a generic message is acceptable **only if** the traceback is in a log message (`traceback.format_exc()`) |
 
 A `<dynamic: …>` message (a function call or unresolved variable) is not a literal — read the
 helper's behavior before judging it.
@@ -216,7 +218,7 @@ helper's behavior before judging it.
 
 - **User-addressable + generic/missing/unhelpful message** → a gap to fix. The script's generic
   flag is the starting point; confirm the message truly lacks an actionable fix.
-- **Non-user-addressable + generic message + no `log.exception`** → flag the **missing log**
+- **Non-user-addressable + generic message + no logged traceback** → flag the **missing log**
   (`logs_traceback: false`); the user-facing text can stay generic, but the traceback must reach
   the logs.
 - **Broad `except Exception`** hiding several distinct user-addressable causes (e.g. auth vs. wrong
@@ -227,7 +229,7 @@ helper's behavior before judging it.
 
 For each flagged **user-addressable** item, draft a replacement that follows the self-service
 convention (below). Preserve the surfacing mechanism (`self.tcex.exit.exit(1, …)`) and keep the
-in-`except` `log.exception`.
+in-`except` traceback logging.
 
 ## Self-service message convention (canonical — referenced by R2 and S3)
 
@@ -240,7 +242,7 @@ User-facing error messages*; do not restate it in full. In short:
 - **Directive "Validate …"; no "Please."** Name the quoted UI input and the offending value; state
   only causes the code can actually distinguish.
 - **Internal / non-user-addressable errors do NOT carry the prefix** — keep a generic user message
-  with the traceback logged via `log.exception`.
+  with the traceback logged via `traceback.format_exc()`.
 
 Examples (adapt to the real cause):
 - *Generic:* `Failed to initialize the client.`

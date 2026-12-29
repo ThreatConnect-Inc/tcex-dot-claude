@@ -12,7 +12,7 @@ that is the agent's job. It only surfaces facts, per ``except`` clause:
     * the ``except`` clause type (specific / broad / bare),
     * every message string the block surfaces (exit / log / raise), with one-hop
       resolution of a local string assigned earlier in the same block,
-    * whether the block logs a traceback (``log.exception``),
+    * whether the block logs a traceback (``traceback.format_exc()``),
     * a guarded-operation hint (remote-ingestion / input-validation / internal),
     * a generic-message triage flag (generic prefix AND no remediation noun).
 
@@ -27,7 +27,7 @@ Exit codes:
     0  no message was flagged generic
     1  at least one message was flagged generic (generic prefix AND no remediation noun)
 
-A missing ``log.exception`` is reported as a fact but never gates the exit code -
+A missing traceback is reported as a fact but never gates the exit code -
 the script does not decide user-addressability.
 
 This script imports the shared reporter from ``scripts/skill_io.py`` at the plugin root (do not delete it)
@@ -53,6 +53,7 @@ import typer
 # side-effect-safe (it only runs its own sys.path insert + skill_io import, never its app()).
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 from skill_io import OutputMode, Reporter
+from tcex_check_release import PLUGIN_MANAGED
 from tcex_check_release import SKIP_DIRS as _RELEASE_SKIP_DIRS
 from tcex_check_release import SKIP_FILES as _RELEASE_SKIP_FILES
 
@@ -81,7 +82,7 @@ RE_STR_ASSIGN = re.compile(r'^\s*(\w+)\s*=\s*((?:[rbuRBU]|f|fr|rf|F|FR|RF)*[\'"]
 RE_EXIT_CALL = re.compile(r'self\.(?:tcex\.exit\.)?exit\s*\(')
 RE_RAISE_CALL = re.compile(r'\braise\s+\w[\w.]*\s*\(')
 RE_LOG_MSG_CALL = re.compile(r'\.(?:log|logger)\.(?:exception|warning|error)\s*\(')
-RE_LOG_EXCEPTION = re.compile(r'\.(?:log|logger)\.exception\s*\(')
+RE_TRACEBACK = re.compile(r'\bformat_exc\(')
 
 # A bare identifier (candidate for one-hop local resolution).
 RE_IDENTIFIER = re.compile(r'^\w+$')
@@ -117,6 +118,8 @@ def _file_should_skip(file_path: Path, app_dir: Path) -> bool:
     narrower set.
     """
     if file_path.name in SKIP_FILES:
+        return True
+    if file_path.relative_to(app_dir).as_posix() in PLUGIN_MANAGED:
         return True
     rel = file_path.relative_to(app_dir)
     parents = list(rel.parents)
@@ -263,10 +266,10 @@ def _analyze_except_body(body: list[str]) -> tuple[list[dict[str, Any]], bool]:
                 'generic_flag': _is_generic(value) if kind == 'literal' else False,
             }
             # The same message can surface from more than one call in a block (e.g. a local
-            # logged via log.exception and passed to exit); record each distinct message once.
+            # logged and passed to exit); record each distinct message once.
             if entry not in messages:
                 messages.append(entry)
-    logs_traceback = any(RE_LOG_EXCEPTION.search(line) for line in body)
+    logs_traceback = any(RE_TRACEBACK.search(line) for line in body)
     return messages, logs_traceback
 
 
@@ -378,7 +381,7 @@ def _render(result: dict[str, Any], reporter: Reporter) -> None:
     reporter.info(
         f'{result["except_clauses"]} except clause(s); '
         f'{result["generic_flagged"]} flagged generic; '
-        f'{result["missing_traceback"]} without log.exception.'
+        f'{result["missing_traceback"]} without a logged traceback (format_exc).'
     )
     if result['generic_flagged']:
         reporter.warning(

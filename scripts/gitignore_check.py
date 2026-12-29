@@ -20,6 +20,7 @@ REQUIRED = (
     '.claude/cache/',
     '.claude/settings.local.json',
     '.claude/settings.json.bak',
+    'commit-message.txt',
 )
 HEADER = '# tcex plugin: Claude Code working files (never committed)'
 

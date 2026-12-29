@@ -66,6 +66,7 @@ tcex-dot-claude/
 │   ├── retro/                       # End-of-session review
 │   ├── wrap-up/                     # Commit-ready, and release-ready on a version change
 │   ├── commit-message/              # commit-message.txt for all local changes
+│   ├── cleanup/                     # Remove leftovers, one named task at a time
 │   ├── up/                          # Project files up (first run) or up to date (after an update)
 │   ├── api-client-setup/                   # Create api_client/, refresh the plugin-managed client_abc.py
 │   ├── api-client-migrate/                 # Micro-SDK submodule / client folder → api_client/
@@ -279,7 +280,7 @@ Owns the app's vendor API client: `api_client/client.py` (`class Client(ClientAB
 
 Audits the app before a release is cut. Drives the `/tcex:release-check` skill (two modes — full release review, and a standalone error-message self-serviceability audit): the scripts surface all mechanical facts, then the agent applies judgment to everything a script cannot rate. Produces a findings report with BLOCKER / WARNING / PASS ratings, writes a gated remediation plan before making any changes, and waits for user approval. When the review is clean, writes the commit message with the `tcex:commit-message` skill.
 
-**Mechanical checks (script):** pre-commit suite, JSON schema validation, `programVersion` bump vs. `main`, a `package.app_version` override in `tcex.json` (warned; removed only on a major release), and an inventory of every `@OnException` / `@OnSuccess` / `self.tcex.exit.exit()` path plus exception anti-patterns (bare `except`, `try/except/pass`, broad `except Exception`, `log.error` in an except block).
+**Mechanical checks (script):** pre-commit suite, JSON schema validation, `programVersion` bump vs. `main`, a `package.app_version` override in `tcex.json` (warned; removed only on a major release), and an inventory of every `@OnException` / `@OnSuccess` / `self.tcex.exit.exit()` path plus exception anti-patterns (bare `except`, `try/except/pass`, broad `except Exception`, an except block that logs without the traceback, or with `log.exception`).
 
 **Judgment checks (agent):** exit-message actionability (can a user self-service from it?), `notePerAction` and `note` quality, version/release-note alignment, `deprecatesApps`, label coverage, `appId` validity — the 11-item `app_spec.yml` semantic checklist — plus classifying each caught exception (user-addressable vs not) and recommending self-serviceable messages.
 
@@ -392,17 +393,17 @@ Reviews a TcEx app for **release readiness** and **error-message self-serviceabi
 | Pre-commit | Runs `.venv/bin/pre-commit run --all-files`; reports failed hooks |
 | Schema validation | Delegates to `spec-sync/tcex_validate.py` for all config files |
 | Version hygiene | Compares `programVersion` against `main` / `origin/main`; FAIL if not bumped |
-| Git hygiene | WARNING when the app's own `.gitignore` misses the plugin's working files (`.claude/plans/`, `.claude/cache/`, `.claude/settings.local.json`, `.claude/settings.json.bak`) or plan files are committed; `/tcex:up --sync-gitignore` adds the entries |
-| Lint tooling | WARNING when `.pre-commit-config.yaml` still runs linters or formatters that ruff replaces (pylint, black, isort, pydocstyle, flake8, autopep8, yapf); a pre-commit hook whose program is missing from `.venv` is reported as an environment gap |
+| Git hygiene | WARNING when the app's own `.gitignore` misses the plugin's working files (`.claude/plans/`, `.claude/cache/`, `.claude/settings.local.json`, `.claude/settings.json.bak`, `commit-message.txt`) or plan files are committed; `/tcex:up --sync-gitignore` adds the entries |
+| Lint tooling | WARNING when `.pre-commit-config.yaml` still runs linters or formatters that ruff replaces (pylint, black, isort, pydocstyle, flake8, autopep8, yapf) or when `# pylint:` comments remain (`/tcex:cleanup` removes them); a pre-commit hook whose program is missing from `.venv` is reported as an environment gap |
 | Package archive | Opens the built `.tcx`: FAIL on secrets, logs, backup files, Claude or git files; WARNING on untracked, large (over 1 MB), or stale content |
-| Package contents | FAIL when `tcex.json` `package.excludes` would let `.claude/`, `CLAUDE.md`, or `CLAUDE.local.md` into the app package; fixed with `tcex_package_excludes.py` (previews, `--apply` writes only `package.excludes`) |
+| Package contents | FAIL when `tcex.json` `package.excludes` would let `.claude/`, `CLAUDE.md`, `CLAUDE.local.md`, or `commit-message.txt` into the app package; fixed with `tcex_package_excludes.py` (previews, `--apply` writes only `package.excludes`) |
 | API client layout | WARNING for a micro-SDK git submodule (migrate with `/tcex:api-client-migrate`) or a drifted `api_client/client_abc.py` |
 | Package version | Strong WARNING when `tcex.json` sets `package.app_version`, a legacy override of the package name (`<app_name>_<version>`, the app's unique key in ThreatConnect; default `v<major>`). On a major bump vs `main`: remove it. On a minor/patch release: keep it — the key must not change |
 | Exception / exit audit | Inventories every `@OnException`, `@OnSuccess`, and `self.tcex.exit.exit()`; flags anti-patterns (bare `except`, `try/except/pass`, broad `except Exception`, `log.error`/`warning`/`debug` inside an except block) |
 
 Exit codes: 0 = passed (warnings allowed), 1 = a FAIL (pre-commit, schema, version not bumped, or a BLOCKER anti-pattern).
 
-**`tcex_check_self_serve.py` — caught-exception self-serviceability inventory:** walks the app's `.py` files (reusing the release-check skip set), inventories every `except` clause keyed per-clause, and records: `except_type` (specific/broad/bare), the surfaced `messages` (each `literal` or `<dynamic: …>`, one-hop local-string resolution), `logs_traceback`, a `guard_hint` (remote-ingestion / input-validation / internal), and a generic-message triage flag. Exit codes: 0 = nothing flagged generic, 1 = ≥1 flagged; a missing `log.exception` is a reported fact but never gates the exit code.
+**`tcex_check_self_serve.py` — caught-exception self-serviceability inventory:** walks the app's `.py` files (reusing the release-check skip set), inventories every `except` clause keyed per-clause, and records: `except_type` (specific/broad/bare), the surfaced `messages` (each `literal` or `<dynamic: …>`, one-hop local-string resolution), `logs_traceback`, a `guard_hint` (remote-ingestion / input-validation / internal), and a generic-message triage flag. Exit codes: 0 = nothing flagged generic, 1 = ≥1 flagged; a missing traceback (`format_exc`) is a reported fact but never gates the exit code.
 
 ```bash
 # Release-readiness checks                          # Self-serviceability inventory
@@ -564,6 +565,12 @@ app's own entries, and `.pre-commit-config.yaml` is replaced.
 ### `/tcex:pre-commit`
 
 Runs pre-commit on all files and fixes failures until every hook passes (at most five runs). Auto-fix hooks modify files in place — those files must be re-staged. Hooks are never disabled, excluded, or skipped; a failure that is not a code problem is reported as blocking.
+
+### `/tcex:cleanup`
+
+Removes leftovers from the app's code, one named task at a time; it previews and changes files
+only on your yes. The `pylint` task removes `# pylint:` comments (ruff does not use them),
+keeping other pragmas and text in strings, then compares ruff findings and runs the tests.
 
 ### `/tcex:wrap-up`
 

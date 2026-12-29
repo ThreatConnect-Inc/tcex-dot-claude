@@ -103,7 +103,7 @@ library only (`tcex_init.py` imports it before a `.venv` exists); writes only un
 ## `gitignore_check.py`
 
 The `.gitignore` entries the plugin's working files need (`REQUIRED`: `.claude/plans/`,
-`.claude/cache/`, `.claude/settings.local.json`, `.claude/settings.json.bak`): `missing(app_dir)` (asks `git check-ignore` with the developer's global
+`.claude/cache/`, `.claude/settings.local.json`, `.claude/settings.json.bak`, `commit-message.txt`): `missing(app_dir)` (asks `git check-ignore` with the developer's global
 excludes file switched off, so only the repo's own rules count; falls back to a literal
 `.gitignore` match without git), `tracked_plans(app_dir)` (`git ls-files .claude/plans`), and
 `append(app_dir, entries)`. Standard library only.
@@ -115,6 +115,10 @@ excludes file switched off, so only the repo's own rules count; falls back to a 
 
 `template_files.py` — the packaged app files (`templates/app/`): consumed by
 `skills/up/tcex_init.py` (create, report drift, `--sync-templates`). Do not delete.
+
+`pylint_comments.py` — find and remove `# pylint:` comments: consumed by
+`skills/cleanup/tcex_cleanup.py` and `skills/release-check/tcex_check_release.py` (check H).
+Do not delete.
 
 ## How consumers import `skill_io`
 
@@ -142,6 +146,7 @@ cache, whatever the working directory.
 | `checkup` | `tcex_status.py` | **bootstrap (pre-venv, stdlib + argparse)** |
 | `spec-sync` | `tcex_validate.py`, `tcex_regen_config.py` | typer + rich |
 | `release-check` | `tcex_check_release.py`, `tcex_check_self_serve.py` | typer + rich |
+| `cleanup` | `tcex_cleanup.py` | argparse, stdlib only; does not import `skill_io` (uses `pylint_comments`) |
 | `release-check` | `tcex_package_excludes.py` | argparse, stdlib only; does not import `skill_io`; previews unless `--apply` |
 | `migrate-to-v4` | `tcex_migrate_run.py`, `tcex_bootstrap_app_spec.py`, `tcex_bump_versions.py`, `tcex_fix_decorator_imports.py`, `tcex_cleanup_legacy.py`, `tcex_bump_requirements.py` (step 4 regenerate runs `spec-sync/tcex_regen_config.py`) | typer + rich |
 | `plan` | `tcex_plan_new.py` | typer + rich |

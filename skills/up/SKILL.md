@@ -219,7 +219,8 @@ start; it is the `tcex:tester` / `tcex:test-migrate` workflow when the user want
 
 `gitignore_missing` lists the plugin's working-file entries the app's own `.gitignore` does not
 ignore (`.claude/plans/`, `.claude/cache/`, `.claude/settings.local.json`,
-`.claude/settings.json.bak`; a developer's global excludes file does not
+`.claude/settings.json.bak`, and `commit-message.txt`, which
+`tcex:commit-message` writes; a developer's global excludes file does not
 count — it does not travel with the repo). Plans are working notes: what matters ends up in the
 Jira ticket and the commit message, so they are never committed.
 
