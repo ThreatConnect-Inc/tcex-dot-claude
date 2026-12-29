@@ -96,12 +96,12 @@ import pytest
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
-HARNESS_VERSION = '0.5.1'
+HARNESS_VERSION = '0.5.2'
 
 TESTS_DIR = Path(__file__).resolve().parent
 APP_DIR = TESTS_DIR.parent
 DEPS_DIR = APP_DIR / 'deps'
-LOG_ROOT = APP_DIR / 'log' / 'tests'  # one folder per test case; replaced on every session
+LOG_ROOT = APP_DIR / 'log' / 'tests'  # one folder per test case; replaced on every test run
 
 __all__ = [
     'ANY',
@@ -1166,7 +1166,7 @@ def load_dotenv(env_file: Path | None = None) -> list[str]:
 
 
 def _reset_log_root() -> None:
-    """Start every session with an empty LOG_ROOT (git-ignored by its own .gitignore)."""
+    """Start every test run with an empty LOG_ROOT (git-ignored by its own .gitignore)."""
     shutil.rmtree(LOG_ROOT, ignore_errors=True)
     LOG_ROOT.mkdir(parents=True, exist_ok=True)
     (LOG_ROOT / '.gitignore').write_text('*\n', encoding='utf-8')
@@ -1200,6 +1200,17 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+# pytest options that configure a session without running any test
+_LISTING_OPTIONS = (
+    'collectonly',
+    'help',
+    'markers',
+    'setupplan',
+    'show_fixtures_per_test',
+    'showfixtures',
+)
+
+
 def pytest_configure(config: pytest.Config) -> None:
     """Register markers; refuse live runs in CI; check deps/ exists."""
     config.addinivalue_line('markers', 'mocked: runs offline against mocks; the CI suite')
@@ -1218,7 +1229,10 @@ def pytest_configure(config: pytest.Config) -> None:
         load_dotenv()  # credentials for live tests; mocked runs never read .env
     if not DEPS_DIR.is_dir():
         pytest.exit(f'tcex test harness: no deps/ directory in {APP_DIR}; run tcex deps first', 2)
-    if not hasattr(config, 'workerinput'):  # once per session (xdist workers skip it)
+    # Once per run (xdist workers skip it). Listing tests must not delete a running session's
+    # files: IDE test discovery runs --collect-only in the background.
+    listing = any(config.getoption(name, False) for name in _LISTING_OPTIONS)
+    if not hasattr(config, 'workerinput') and not listing:
         _reset_log_root()
     stale = [entry for entry in sys.path if entry and Path(entry).name == 'deps_tests']
     if stale:
