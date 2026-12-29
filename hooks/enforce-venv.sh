@@ -15,7 +15,7 @@
 #      covers the first run of the stdlib-only scripts tcex_init.py / tcex_status.py. Once a
 #      venv exists they run with `.venv/bin/python` like every other script.
 #   2. The segment is not a bare interpreter or `uv run` (including `uv venv`, `uv pip ...`,
-#      `uv --version`, which env-setup needs).
+#      `uv --version`, which setup needs).
 #   3. A bare interpreter is only doing a version/help check (no code execution).
 #
 # Block (exit 2, message on stderr) only when a `.venv/bin/python` exists AND a simple-command
@@ -62,7 +62,7 @@ while IFS= read -r seg; do
   # `uv run ...` could create or sync an environment other than the project's .venv.
   if printf '%s' "$seg" | grep -Eq '^uv[[:space:]]+run([[:space:]]|$)'; then
     printf '%s\n' \
-      'Blocked: `uv run` can create or sync an environment other than the project .venv. Run the tool from the project .venv instead: `.venv/bin/<tool>` (pytest, ruff, tcex, ...) or `.venv/bin/python <script>`. `uv venv` and `uv pip install` remain fine for environment setup (tcex:env-setup). Re-run this command without `uv run`.' >&2
+      'Blocked: `uv run` can create or sync an environment other than the project .venv. Run the tool from the project .venv instead: `.venv/bin/<tool>` (pytest, ruff, tcex, ...) or `.venv/bin/python <script>`. `uv venv` and `uv pip install` remain fine for environment setup (tcex:setup). Re-run this command without `uv run`.' >&2
     exit 2
   fi
 

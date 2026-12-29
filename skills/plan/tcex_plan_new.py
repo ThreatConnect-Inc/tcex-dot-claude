@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Scaffold a new plan file — the deterministic half of plan creation.
 
-Creates ``.claude/plans/<YYYY-MM-DD>/<YYYYMMDD>_<slug>.md`` with filled YAML frontmatter and an
+Creates ``.claude/plans/<YYYY-MM>/<YYYYMMDD>_<slug>.md`` (one folder per month) with filled YAML frontmatter and an
 empty body skeleton, then reports the path. The agent fills the body — that is the judgment half.
 
 Two plan kinds (``--kind``) share the deterministic file creation but use different body skeletons:
@@ -191,7 +191,7 @@ def run(
     reporter = Reporter.from_mode(output)
     now = datetime.now(timezone.utc)
 
-    date_dir = now.strftime("%Y-%m-%d")
+    date_dir = now.strftime("%Y-%m")  # one folder per month; the filename carries the day
     plans_dir = app_dir / ".claude" / "plans" / date_dir
     plan_path = plans_dir / f"{now.strftime('%Y%m%d')}_{_slugify(name)}.md"
 

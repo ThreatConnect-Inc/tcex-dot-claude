@@ -1,6 +1,6 @@
 ---
 name: plan
-description: "Scaffold a plan file deterministically. The tcex_plan_new.py script computes the UTC date, derives the branch by reading .git/HEAD directly (never invoking git, so no hooks/fsmonitor/branch creation), creates the dated .claude/plans/<date>/ directory, and writes the YAML frontmatter (date, prompt, branch, affected_areas, requires_spec_regen, status) plus an empty body skeleton — then prints the path. Three kinds via --kind: orchestrator (implementation plan; tcex:orchestrator), release-review (remediation plan; tcex:release-reviewer), and design (design doc; tcex:architect). The calling agent fills the body. Use when an agent needs to start a new plan or design file."
+description: "Scaffold a plan file deterministically. The tcex_plan_new.py script computes the UTC date, derives the branch by reading .git/HEAD directly (never invoking git, so no hooks/fsmonitor/branch creation), creates the monthly .claude/plans/<YYYY-MM>/ directory, and writes the YAML frontmatter (date, prompt, branch, affected_areas, requires_spec_regen, status) plus an empty body skeleton — then prints the path. Three kinds via --kind: orchestrator (implementation plan; tcex:orchestrator), release-review (remediation plan; tcex:release-reviewer), and design (design doc; tcex:architect). The calling agent fills the body. Use when an agent needs to start a new plan or design file."
 allowed-tools: Bash(.venv/bin/python ${CLAUDE_SKILL_DIR}/*)
 ---
 
@@ -14,11 +14,11 @@ half so the orchestrator never has to do fixed-step work — or risk running `gi
 
 `tcex_plan_new.py`:
 
-- Computes the UTC **date** (`YYYY-MM-DD` dir) and **timestamp** (ISO 8601) from the system clock.
+- Computes the UTC **month** (`YYYY-MM` dir), **date** (`YYYYMMDD` filename prefix), and **timestamp** (ISO 8601) from the system clock.
 - Derives the **branch** by reading `.git/HEAD` **directly** — `ref: refs/heads/<branch>` → `<branch>`,
   a detached HEAD's raw SHA as-is, or `unknown` if unreadable. It **never invokes `git`** (no
   command, no hook, no fsmonitor, no branch creation) — the whole reason this is a script.
-- `mkdir -p`s `.claude/plans/<date>/` and writes `<YYYYMMDD>_<slug>.md` with filled frontmatter
+- `mkdir -p`s `.claude/plans/<YYYY-MM>/` and writes `<YYYYMMDD>_<slug>.md` with filled frontmatter
   (`date`, `prompt`, `branch`, `affected_areas`, `requires_spec_regen`, `status: draft`; plus
   `revision: 0` for the orchestrator kind) and an empty body skeleton chosen by `--kind`:
   - **`orchestrator`** (default) → Goal, Files affected, Approach, Open questions, Acceptance

@@ -8,7 +8,7 @@
     "tcex@tcex-dot-claude": true
   },
   "env": {
-    "PYTHONPATH": "deps:deps_tests"
+    "PYTHONPATH": "deps"
   },
   "extraKnownMarketplaces": {
     "tcex-dot-claude": {
@@ -23,9 +23,20 @@
       "Bash(.venv/bin/tcex spec-tool:*)",
       "Bash(.venv/bin/ruff check *)",
       "Bash(.venv/bin/ruff format *)",
-      "Bash(uv pip install 'tcex-cli>=1.0.0,<2.0.0' ruff bandit pre-commit pyupgrade pytest ty)",
+      "Bash(uv pip install 'tcex-cli>=1.0.0,<2.0.0' ruff bandit pre-commit pyupgrade pytest 'pytest-xdist==3.9.0' 'responses==0.26.3' 'pytest-cov==7.1.0' 'coverage==7.18.0' 'check-jsonschema==0.40.0' ty)",
+      "Bash(uv pip install 'tcex-cli>=2.0.0,<3.0.0')",
       "Bash(uv venv --python 3.11)",
-      "Bash(.venv/bin/python *tcex_init.py --sync-settings)"
+      "Bash(.venv/bin/python *tcex_init.py --sync-settings)",
+      "Bash(.venv/bin/python *tcex_init.py --sync-gitignore)",
+      "Bash(.venv/bin/python *skills/test-run/tcex_test_run.py*)",
+      "Bash(.venv/bin/python *skills/test-setup/tcex_test_setup.py --json)",
+      "Bash(.venv/bin/python *skills/test-setup/tcex_test_setup.py --init --json)",
+      "Bash(.venv/bin/python *skills/test-setup/tcex_test_setup.py --sync-harness --json)",
+      "Bash(.venv/bin/python *skills/api-probe/tcex_api_probe.py .claude/api-probes/*)",
+      "Bash(.venv/bin/python *skills/api-client-setup/tcex_api_client_setup.py *)",
+      "Bash(.venv/bin/python *skills/api-client-migrate/tcex_api_client_migrate.py --json)",
+      "Bash(.venv/bin/python *skills/api-client-migrate/tcex_api_client_migrate.py --apply *)",
+      "Bash(.venv/bin/python *skills/api-client-migrate/tcex_api_client_migrate.py --remove-source --json)"
     ],
     "deny": [
       "Bash(cat *.env*)",

@@ -4,7 +4,8 @@
 
 `tcex` is the Python framework that all ThreatConnect Exchange apps are built on. It provides the runtime environment, API access, input handling, logging, session management, and exit handling that apps need to run inside the ThreatConnect platform.
 
-**Source:** `.claude/cache/tcex4-ref/tcex` — read-only vendored copy for grounding; resolve via the *TcEx 4 Reference Resolution* order in `CLAUDE.md` (`deps/tcex` 4.x → this cache → these docs).
+**Versions:** TcEx 4 (`tcex>=4.0.0,<4.1.0`, Pydantic 1) and TcEx 5 (`tcex>=5.0.0,<5.1.0`, Pydantic 2). TcEx 5 is TcEx 4 on Pydantic 2: the app-facing API described here (`self.in_`, outputs, exit, session, `tcex.input.field_type`) is the same; what differs is the app's own pydantic code (`app_inputs.py`). New apps are TcEx 5; their templates come from the tcex-app-templates `v3` branch (`tcex init --branch v3`).
+**Source:** `deps/tcex` when it matches the app's tcex major; for a TcEx 2/3 → 4 migration, the read-only `.claude/cache/tcex4-ref/tcex` — see *TcEx Reference Resolution* in `CLAUDE.md`.
 **Install:** `pip install tcex`
 **Python:** 3.11+
 **Key deps:** pydantic, requests, redis, pyyaml, arrow

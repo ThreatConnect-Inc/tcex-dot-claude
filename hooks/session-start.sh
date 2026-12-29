@@ -1,15 +1,10 @@
 #!/usr/bin/env bash
-# SessionStart hook — run one-time, per-project setup exactly once, and ask for the startup
-# wizard on a brand-new session (see the nudge at the bottom).
+# SessionStart hook — suggest /tcex:up on a brand-new session when a TcEx app needs it.
 #
 # Wired by the tcex plugin's hooks/hooks.json. Claude Code runs this at the start of a session
 # in every project where the plugin is enabled, so it does nothing unless the project is a TcEx
-# app (see lib.sh). In a TcEx app, the first run performs the one-time setup and drops a marker
-# file in the app's own .claude/ directory (<app>/.claude/.initialized); every later session
-# sees the marker and does nothing. Safe to run every session.
-#
-# The marker is project-side state, not part of the plugin, and must NOT be committed — add
-# `.claude/.initialized` to the app's .gitignore so each clone runs its own one-time setup.
+# app (see lib.sh). It writes nothing: per-project setup is the tcex:up skill's job (idempotent,
+# and every change is shown to the user first), not a run-once hook.
 #
 # Input: hook JSON on stdin (used only for the `.cwd` fallback; jq is optional). Fail-open: this
 # hook always exits 0.
@@ -28,28 +23,28 @@ payload=""
 project_dir="$(tcex_project_dir "$payload")"
 tcex_is_app "$project_dir" || exit 0
 
-marker="${project_dir}/.claude/.initialized"
-
-if [ ! -f "$marker" ]; then
-  # --- one-time setup goes here -------------------------------------------------
-  # (add commands to run once per checkout)
-  # ------------------------------------------------------------------------------
-  mkdir -p "${project_dir}/.claude" 2>/dev/null && touch "$marker" 2>/dev/null
-fi
-
-# Startup-wizard nudge. A plugin agent's `initialPrompt` does not fire, even when the agent is
-# the session default, so the wizard is requested here instead: SessionStart stdout is added to
-# the session's context. Emitted only for a brand-new session (source "startup", or unknown when
-# jq is unavailable) — never on resume / clear / compact / fork.
+# Suggest tcex:up only when the app needs it. SessionStart stdout is added to the session's
+# context. Checked only for a brand-new session (source "startup", or unknown when jq is
+# unavailable) — never on resume / clear / compact / fork. The check writes nothing, not even
+# bytecode into the plugin cache.
 source=""
 if [ -n "$payload" ] && command -v jq >/dev/null 2>&1; then
   source="$(printf '%s' "$payload" | jq -r '.source // empty' 2>/dev/null)"
 fi
 case "$source" in
-  ""|startup)
-    printf '%s\n' \
-      'This project is a ThreatConnect TcEx app and the tcex plugin is active. Unless the first message of this session is already a specific task or question, begin by invoking the `tcex:start` skill (the startup wizard). When the first message is a specific request, skip the wizard and handle the request; the wizard can be run at any time with /tcex:start.'
-    ;;
+  ""|startup) ;;
+  *) exit 0 ;;
 esac
+
+python="$project_dir/.venv/bin/python"
+[ -x "$python" ] || python="python3"
+reasons="$(PYTHONDONTWRITEBYTECODE=1 "$python" "$(tcex_plugin_root)/skills/up/tcex_init.py" \
+  --check --app-dir "$project_dir" 2>/dev/null)" || exit 0
+[ -n "$reasons" ] || exit 0
+
+printf '%s\n' \
+  'This project is a ThreatConnect TcEx app, and the tcex plugin found that it needs attention:' \
+  "$reasons" \
+  'Tell the user in one or two lines and suggest /tcex:up. Do not run it unless they ask. If their message is a specific task, handle the task.'
 
 exit 0

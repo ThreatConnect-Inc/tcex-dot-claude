@@ -1,5 +1,5 @@
 {
-  "description": "TcEx Playbook App guardrails: enforce the project .venv (and block `uv run`), keep hand-built installs out of deps/, protect generated configuration files, keep literal secrets out of app_inputs.d fixtures, run one-time session setup, and request the startup wizard on a new session. Every hook is a no-op outside a TcEx app project.",
+  "description": "TcEx Playbook App guardrails: enforce the project .venv (and block `uv run`), keep hand-built installs out of deps/, protect generated configuration files, keep literal secrets out of app_inputs.d fixtures, and suggest /tcex:up on a new session when the app needs attention. Every hook is a no-op outside a TcEx app project.",
   "hooks": {
     "PreToolUse": [
       {

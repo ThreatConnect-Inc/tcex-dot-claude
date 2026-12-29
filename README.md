@@ -1,466 +1,599 @@
-# tcex-dot-claude — a Claude Code plugin for TcEx Apps
+# tcex — a Claude Code plugin for TcEx Apps
 
-> [!IMPORTANT]
-> **Version 1.0.0 changes how this project is installed and updated.** It used to be a
-> template that you cloned into your app's `.claude/` directory and refreshed with `git pull`.
-> It is now a **Claude Code plugin**, installed and updated through Claude Code's plugin
-> manager.
->
-> | | Before (clone into `.claude/`) | Now (plugin) |
-> | :-- | :-- | :-- |
-> | Install | `git clone … .claude` (or a submodule) in every app | `claude plugin install tcex@tcex-dot-claude`, once per machine |
-> | Update | `git -C .claude pull --ff-only` in every app | `claude plugin marketplace update tcex-dot-claude` |
-> | Where it lives | Inside each app, at `.claude/` | Outside your apps, in Claude Code's plugin cache |
-> | Your app's `.claude/` | The template itself | Only your project's own files (settings, plans, cache) |
-> | Names | `/retro`, `tcex-app-orchestrator` | Namespaced and shorter: `/tcex:retro`, `tcex:orchestrator` |
->
-> **The clone and submodule installs are no longer supported**, and an existing clone will not
-> work after pulling this version. If you already use this project in an app, follow
-> [Migrating from the clone/submodule install](#migrating-from-the-clonesubmodule-install).
-> New users can go straight to [Installing the plugin](#installing-the-plugin).
+A Claude Code plugin that turns Claude into a TcEx development team for
+[ThreatConnect TcEx](https://github.com/ThreatConnect-Inc/tcex) apps: an orchestrator that plans
+the work, specialist agents that design, build, migrate, test, and review it, and guardrails that
+keep `app_spec.yml`, `deps/`, and your secrets safe.
 
-A **Claude Code plugin** (named `tcex`) for [ThreatConnect TcEx](https://github.com/ThreatConnect-Inc/tcex)
-Playbook App projects. This repository is both the plugin and its own single-plugin
-**marketplace** (named `tcex-dot-claude`). Install it once and Claude Code gains a ready-made
-multi-agent workflow tuned for TcEx 4 development — an orchestrator, specialist agents, skills,
-hooks, slash commands, and reference docs — without you having to wire any of it up yourself.
+- **Apps:** TcEx 4 and TcEx 5 Playbook apps. The test harness also runs Job apps; Service apps
+  are not supported yet.
+- **Where it runs:** inside your app folder, through Claude Code. Install it once per machine.
 
-> For the full agent/skill/command/plan reference, see **[REFERENCE.md](REFERENCE.md)**.
+> [!WARNING]
+> **This is an example/reference project, not a product.** It does not guarantee correct,
+> secure, or production-ready apps. Review everything it produces. See [Disclaimer](#disclaimer).
 
-**Scope:** the initial target is **TcEx 4 Playbook Apps**. Support for other app types
-(Organization, Service/Trigger, Feed) may be added later, but is not a current guarantee.
+## Contents
 
-> ⚠️ **This is an example/reference project, not a product.** See [Disclaimer](#disclaimer)
-> below. It is provided to demonstrate one way to structure a Claude Code setup for TcEx work.
-> Do not assume it produces production-ready apps, and use it entirely at your own risk.
+1. [Install or update the plugin](#1-install-or-update-the-plugin)
+2. [First run in an app](#2-first-run-in-an-app)
+3. [Common workflows](#3-common-workflows)
+   - [A. Build a new app](#a-build-a-new-app)
+   - [B. Change an existing app](#b-change-an-existing-app)
+   - [C. Migrate an app to TcEx 5 (or 2/3 → 4)](#c-migrate-an-app-to-tcex-5-or-23--4)
+   - [D. Migrate an old test suite to the new harness](#d-migrate-an-old-test-suite-to-the-new-harness)
+   - [E. Add tests or run them](#e-add-tests-or-run-them)
+   - [F. Move an app's API client to `api_client/`](#f-move-an-apps-api-client-to-api_client)
+4. [Command cheat sheet](#4-command-cheat-sheet)
+5. [How testing works](#5-how-testing-works)
+6. [Vendor API code (`api_client/`)](#6-vendor-api-code-api_client)
+7. [Settings, teams, and local/CI parity](#7-settings-teams-and-localci-parity)
+8. [Reference](#8-reference): agents, naming, limitations, requirements
 
 ---
 
-## What this project is
+## 1. Install or update the plugin
 
-This repository is **not** a TcEx App itself. It is a **plugin** that Claude Code installs
-outside your app's project tree, so that Claude Code behaves like an experienced TcEx
-development team when you work in a TcEx App:
+### Already installed? Update first
 
-- a single **orchestrator** agent that classifies every request, plans non-trivial work, and
-  routes to the right specialist;
-- **specialist agents** for solution architecture, configuration (`app_spec.yml`), TcEx 2/3 → 4
-  migration, Python implementation, plan review, and release readiness;
-- **skills** that package runnable scripts (config validation, migration driver, release
-  checks, project status/setup) so the workflow is self-contained;
-- **hooks** that enforce project guardrails (require the `.venv` and block `uv run`, keep hand
-  installs out of `deps/`, block hand-edits of generated config files, keep literal secrets out
-  of `app_inputs.d` fixtures) — see [Local and CI parity](#local-and-ci-parity);
-- **reference docs and patterns** capturing TcEx 4 framework facts, the `tcex` CLI, coding
-  standards, and reusable ThreatConnect API snippets.
+```bash
+claude plugin marketplace update tcex-dot-claude
+claude plugin update tcex@tcex-dot-claude
+```
 
-Everything the plugin provides is namespaced with the plugin name: skills and commands are
-`/tcex:<name>` (for example `/tcex:start`, `/tcex:env-check`, `/tcex:retro`), and agents are
-`tcex:<name>` (for example `tcex:orchestrator`). The full list, and the rules the names follow,
-are in [Skill and agent names](#skill-and-agent-names).
+Then restart Claude Code (or run `/reload-plugins` in an open session). In **each app**, run
+`/tcex:up` once: it shows what the update changes in that app (settings, the test harness) and
+applies it when you say yes. **⚠ If it synced settings, restart the session** (`/exit`, then
+`claude`).
 
-### Goals it intends to solve
-
-| Goal | How the plugin addresses it |
-| :--- | :---------------------------- |
-| Keep `app_spec.yml` the single source of truth | Generated files (`install.json`, `layout.json`, `tcex.json`, `job.json`, `README.md`) are produced by `tcex spec-tool`; a hook blocks hand-edits |
-| Make non-trivial changes deliberate | The orchestrator writes an approval-gated plan before any multi-file or config change |
-| Lower the barrier to TcEx 4 patterns | Specialists work exclusively in TcEx 4 idioms (Pydantic input models, the `self.in_` cast pattern, output accumulation + `write_output()`) |
-| De-risk migrations | A commit-gated, two-phase migration workflow with `git diff` review at each step |
-| Standardize release quality | A mechanical + judgment release-readiness audit before a version is cut |
-
----
-
-## Installing the plugin
-
-The marketplace is this public GitHub repository. Add it, then install the plugin from it:
+### First install
 
 ```bash
 claude plugin marketplace add ThreatConnect-Inc/tcex-dot-claude
 claude plugin install tcex@tcex-dot-claude
 ```
 
-The same two steps from inside a Claude Code session:
+<details>
+<summary>Other ways to install (inside a session, one step, project scope)</summary>
+
+From inside a Claude Code session:
 
 ```text
 /plugin marketplace add ThreatConnect-Inc/tcex-dot-claude
 /plugin install tcex@tcex-dot-claude
 ```
 
-On Claude Code 2.1.275 or later, one step does both (it adds the marketplace first when it is
-not added yet):
+On Claude Code 2.1.275 or later, one step does both:
 
 ```text
 /plugin install tcex --marketplace ThreatConnect-Inc/tcex-dot-claude
 ```
 
-### User scope or project scope
+`claude plugin install` takes `--scope user` (the default), `project`, or `local`:
 
-`claude plugin install` takes `-s, --scope <scope>`: `user` (the default), `project`, or `local`.
+| Scope | Effect |
+| :---- | :----- |
+| `user` | Enabled for you in every project. Safe: the hooks do nothing unless the folder holds `app_spec.yml`, `install.json`, or `tcex.json`. |
+| `project` | Recorded in the app's committed `.claude/settings.json`: enabled only in that app, shared with the team. |
+| `local` | Recorded in the app's `.claude/settings.local.json`: only you, only that app. |
 
-| Scope | Command | Effect |
-| :---- | :------ | :----- |
-| `user` (default) | `claude plugin install tcex@tcex-dot-claude` | Enabled for you in every project. This is safe: the hooks do nothing unless the project root holds `app_spec.yml`, `install.json`, or `tcex.json`, so they are inert outside TcEx Apps. |
-| `project` | `claude plugin install tcex@tcex-dot-claude --scope project` | Recorded in the app's committed `.claude/settings.json`, so it is enabled only in that app and shared with the team. |
-| `local` | `claude plugin install tcex@tcex-dot-claude --scope local` | Recorded in the app's `.claude/settings.local.json` — only you, only that app. |
+Run the `project` and `local` forms from the app's root.
 
-Run the `project` and `local` forms from the app's project root.
+</details>
 
-### First run in a TcEx App
+<details>
+<summary>Upgrading from the old clone/submodule install (before 1.0.0)</summary>
 
-1. Open Claude Code at the root of your TcEx App (`claude`).
-2. Send any first message (for example `hi`). The plugin's `SessionStart` hook asks Claude to
-   run the startup wizard at the start of a new session, so the wizard starts when you send
-   that message. If your first message is already a specific task or question, Claude handles
-   it and skips the wizard.
-3. The wizard's scaffolder (`tcex:project-init`) creates the project-side files
-   below, then the wizard offers an Overview / Project status / Setup menu and asks what you
-   want to work on. Claude Code asks you to approve the scaffold skill; approve
-   it.
-4. **Restart the session.** The scaffolder has just written `.claude/settings.json`, which makes
-   `tcex:orchestrator` the project's default agent, and Claude Code reads the default
-   agent when a session starts.
+Versions before 1.0.0 were cloned into the app's `.claude/` folder. That install no longer works.
 
-From then on every session in that app starts with the orchestrator. You can start the wizard
-at any time with `/tcex:start`.
+1. **Save your local files.** Copy `.claude/settings.local.json` and anything you want from
+   `.claude/plans/` somewhere outside `.claude/`.
+2. **Remove the old clone or submodule.** Clone: delete `.claude/` and its `/.claude/` line in
+   `.gitignore`. Submodule: `git submodule deinit -f .claude`, `git rm -f .claude`, delete
+   `.git/modules/.claude`, and commit.
+3. **Install the plugin** (above), run `/tcex:up` in the app, restore your saved files, and
+   **⚠ restart the session** (`/exit`, then `claude`).
 
-| File | Created from | Purpose |
-| :--- | :----------- | :------ |
-| `CLAUDE.md` (project root) | the plugin's `templates/CLAUDE-default.md` | Shared project guidance for Claude. Kept **in sync** with the template: created when missing, refreshed when the template changes. Don't hand-edit it — put app-specific content in `CLAUDE.local.md`. |
-| `CLAUDE.local.md` (project root) | empty | This app's identity and conventions (see below). Never overwritten. |
-| `.claude/settings.json` | the plugin's `templates/settings.json` | Shared project settings: default agent, `PYTHONPATH`, permissions, `claudeMdExcludes`, and the marketplace + plugin enablement. **Owned by the plugin**: created when missing, and later template changes are merged in after you approve them (see [Updating the plugin](#updating-the-plugin)). |
-| `.claude/tcex-settings-base.json` | the same template | The baseline: a record of the template the plugin last applied, used to merge the next template change correctly. Don't edit it. |
-| `.claude/settings.local.json` | `{}` | **Your** local Claude Code settings/permissions. Never overwritten. Put your own settings here. |
+If the app kept its own `.claude/settings.json`, `/tcex:up` previews a merge and applies it on
+"Sync settings": `"agent"` becomes `tcex:orchestrator`, missing keys are added, and nothing is
+removed — delete old `hooks` entries that point at `.claude/hooks/…` yourself.
 
-The scaffolder is idempotent, so it is safe to re-run every session. If your app already had a
-`.claude/settings.json`, the scaffolder does not change it on its own: it reports how the file
-differs from the template and syncs it only when you say yes.
+</details>
 
 ---
 
-## Updating the plugin
+## 2. First run in an app
 
-```bash
-claude plugin marketplace update tcex-dot-claude
-```
+| Step | Do this | What happens |
+| :--- | :------ | :----------- |
+| 1 | `cd` to the app's root and run `claude` | Claude Code opens with the plugin loaded |
+| 2 | Type `/tcex:up` | It writes the project files (below), then runs `/tcex:checkup` for a READY / NOT READY verdict |
+| 3 | On NOT READY, pick **Set up the environment** | `/tcex:setup` installs `uv`, creates `.venv`, and installs the dev tools, asking before each step |
+| 4 | **⚠ Restart the session: `/exit`, then `claude`** | `tcex:orchestrator` becomes the default agent; every later session starts with it |
 
-The plugin is versioned (`version` in `.claude-plugin/plugin.json`), so you receive an update
-only when a release bumps that version — commits that leave the version unchanged are not
-delivered. If the installed plugin has not moved after the refresh, run
-`claude plugin update tcex@tcex-dot-claude`. Restart Claude Code (or run `/reload-plugins` in an
-open session) to apply an update.
+> [!IMPORTANT]
+> **Restart the session after the first run, and after every settings sync.** Claude Code reads
+> `.claude/settings.json` only when a session starts. Until you restart, the session keeps running
+> **without the plugin's settings**: no orchestrator (no plans, no plan review, no routing to the
+> specialists), no `PYTHONPATH=deps`, and none of the plugin's allow rules, so you get extra
+> permission prompts or denials. Type `/exit`, then run `claude` again.
 
-An update replaces the plugin's own files only. Your `CLAUDE.local.md`,
-`.claude/settings.local.json`, `.claude/plans/`, and `.claude/cache/` are never touched. The
-project-root `CLAUDE.md` is re-synced from the new template the next time the scaffolder runs.
+At the start of a new session a `SessionStart` hook checks the app without writing anything. When
+something needs attention (project files missing or out of date, settings drift, no `.venv`), Claude
+says so and suggests `/tcex:up`; otherwise it stays quiet.
 
-### Settings after an update
+`/tcex:start` was removed: use `/tcex:up`. `/tcex:env-check` is now `/tcex:checkup`, and
+`/tcex:env-setup` is now `/tcex:setup`.
 
-**The plugin owns `.claude/settings.json`. Put your own settings in
-`.claude/settings.local.json`**, which Claude Code layers on top of it.
+<details>
+<summary>Files the plugin writes in your app</summary>
 
-When an update changes the plugin's settings template, your app's `.claude/settings.json` is
-not rewritten behind your back:
+| File | Purpose | Commit? |
+| :--- | :------ | :------ |
+| `CLAUDE.md` | Shared guidance for Claude, kept in sync with the plugin. Don't edit it. | Yes |
+| `CLAUDE.local.md` | **Yours:** this app's API, decisions, and conventions, filled by `/tcex:retro`. Shared with the team despite the name: no secrets. | Yes |
+| `.claude/settings.json` | Default agent, permissions, `PYTHONPATH`, plugin enablement. Owned by the plugin; updates are merged after you approve. | Yes |
+| `.claude/tcex-settings-base.json` | The baseline for that merge. Don't edit it. | Yes |
+| `.claude/settings.local.json` | **Yours:** personal settings, layered on top. | No |
+| `.claude/api-probes/` | Saved live API calls (no secrets: `${env:NAME}` placeholders), re-runnable by any session | Yes |
+| `.claude/plans/`, `.claude/cache/` | Plans the agents write; caches (incl. masked probe responses) | No |
 
-1. **You are told.** `/tcex:env-check` shows the drift in its Project settings row (for
-   example `2 add, 1 conflict`), and the startup wizard raises it before its menu. Drift alone
-   never makes the status NOT READY.
-2. **You review it.** `/tcex:project-init` lists every change and changes nothing.
-3. **You approve it.** On "Sync settings", the changes are merged in, the previous file is
-   saved as `.claude/settings.json.bak`, and the baseline is updated. Restart the session for
-   the new settings to take effect.
-
-The merge keeps what you added and reports anything it overrides:
-
-| Case | Result |
-| :--- | :----- |
-| The template added a key or a permission entry | Added |
-| The template changed a value you had not touched | Updated |
-| The template removed a key or entry the plugin had put there | Removed, unless you had changed it — then it stays and is reported as kept |
-| You added your own key or permission entry | Always kept, never reported |
-| You changed a value the plugin manages (for example `agent`) | **Conflict: the template value wins**, and the change is listed first, plainly. Your old value is in `.claude/settings.json.bak`; to keep it, put it in `.claude/settings.local.json`. |
-| `settings.json` is not valid JSON | Never modified; reported so you can fix it |
-
-The merge relies on `.claude/tcex-settings-base.json`, the record of the template the plugin
-last applied. An app with no baseline (scaffolded before this feature, or the file was deleted)
-gets an **additive** merge: missing keys and entries are added, values that differ from the
-template are conflicts, and nothing is removed. The first sync writes the baseline.
-
-Never edit the installed plugin's files: Claude Code keeps them in a cache that the next update
-overwrites. `/tcex:retro` writes session learnings to the project (`CLAUDE.md`,
-`CLAUDE.local.md`) and drafts anything that belongs in the plugin as an upstream proposal for
-this repository.
-
----
-
-## Local and CI parity
-
-A TcEx App uses two separate Python environments. Keeping them apart is what lets a local run
-behave like the shipped app.
-
-| | `deps/` (and `deps_tests/`) | `.venv` |
-| :-- | :-- | :-- |
-| **Holds** | The packages the app **ships** | Developer tooling only: `tcex-cli`, `ruff`, `bandit`, `pre-commit`, `pyupgrade`, `pytest`, `ty` |
-| **Built by** | Only `tcex deps`, from `requirements.lock` (else `requirements.txt`) | `tcex:env-setup` (`uv venv`, `uv pip install`) |
-| **Python** | The `languageVersion` in `install.json` (for example `3.11`); `tcex deps` checks it | Should match `languageVersion` (the status check warns when it does not) |
-| **Shipped?** | Yes. The built app is packaged with `deps/` | Never |
-| **Built where** | On Linux in CI. Wheels built on a Mac hold macOS-only binaries | On your machine |
-
-Apps run and test with `PYTHONPATH=deps:deps_tests` (set in the scaffolded
-`.claude/settings.json`), so the packages an app runs with come from `deps/` whichever
-interpreter runs the command.
-
-### Run app commands from `.venv/bin/`
-
-Run everything as `.venv/bin/<tool>` (`.venv/bin/pytest`, `.venv/bin/ruff`, `.venv/bin/tcex`)
-or `.venv/bin/python <script>`. The hooks enforce this:
-
-- **Once a `.venv` exists**, a bare `python`/`python3` that runs code is blocked, and so is
-  `uv run`: it can create or sync an environment other than the project's `.venv`, and an app
-  has no `uv.lock`, so it would add a third package source. The message says which command to
-  retry. This includes the plugin's own `tcex_init.py` and `tcex_status.py` scripts.
-- **Before a `.venv` exists** (the first run), system `python3` is allowed so the project can
-  bootstrap. `uv venv` and `uv pip install` are always allowed, because `tcex:env-setup` uses them.
-- **No hand-built installs into `deps/`.** A `pip install --target deps` or
-  `uv pip install --target deps_tests` (any `pip`, `python -m pip`, or `uv pip` install whose
-  target is `deps/` or `deps_tests/`) is blocked. Edit the requirements and run
-  `.venv/bin/tcex deps`. Installs into other directories are unaffected.
-
-### What `/tcex:env-check` reports
-
-| Row | Level | Fix |
-| :-- | :---- | :-- |
-| **Python parity** | `WARN` when the `.venv` Python major.minor differs from `languageVersion` | Recreate the venv with the matching Python using `tcex:env-setup` |
-| **deps vs lock** | `WARN` when packages pinned in `requirements.lock` are missing from `deps/` or have a different version; `INFO` when `deps/` is not built | Run `.venv/bin/tcex deps`; it rebuilds `deps/` from the lock |
-| **deps platform** | `INFO` only, when `deps/` holds wheels for another OS (for example macOS) | Nothing locally. Build the shipped copy on Linux in CI |
-
-The deps comparison covers the packages pinned in the lock. It skips entries with an
-environment marker, editable or URL requirements, and anything not pinned there.
-
-**Never package an app from a machine whose `deps/` was built on another OS.** A `deps/` built on
-a Mac contains `*.darwin.so` binaries that fail on a Linux ThreatConnect install.
-
-### What your CI should do (recommendations)
-
-These are suggestions for matching your local checks, not a description of any particular
-pipeline:
-
-1. Build `deps/` on Linux from `requirements.lock`, with `tcex deps`, in an image whose Python
-   matches `languageVersion` in `install.json`.
-2. Run `pre-commit run --all-files`, the same suite you run locally.
-3. Run `pytest` with `PYTHONPATH=deps:deps_tests`, as the app's settings do.
-4. Package the app from that CI-built `deps/`, never from a developer machine.
-
----
-
-## Rolling it out to a team
-
-Commit the scaffolded **`.claude/settings.json`**. It registers the marketplace
-(`extraKnownMarketplaces`) and enables the plugin (`enabledPlugins`), so a teammate who opens
-the app and trusts the folder is offered the `tcex` plugin. Each teammate still installs it
-once on their own machine; after that, the committed settings make the orchestrator their
-default agent in the app too.
-
-### What to commit and what to ignore
-
-| Path in your app | Commit? |
-| :--- | :--- |
-| `CLAUDE.md` | Yes — shared project guidance |
-| `.claude/settings.json` | Yes — it is meant to be committed |
-| `.claude/tcex-settings-base.json` | Yes — commit it with `settings.json`, so every teammate's settings merge agrees |
-| `.claude/settings.json.bak` | No — the previous `settings.json`, saved by a settings sync |
-| `CLAUDE.local.md` | Your choice — commit it to share the app's identity and conventions with the team, or ignore it to keep it private |
-| `.claude/settings.local.json` | No |
-| `.claude/plans/` | No — working notes |
-| `.claude/cache/` | No — vendored read-only reference copies |
-| `.claude/.initialized` | No — the one-time session-start marker |
-
-Add these lines to the app's `.gitignore`:
+`/tcex:up` checks that the app's `.gitignore` covers these and offers to add what is missing
+(plans end up in Jira tickets and commit messages, so they are never committed):
 
 ```gitignore
-.claude/.initialized
 .claude/plans/
 .claude/cache/
 .claude/settings.local.json
 .claude/settings.json.bak
 ```
 
----
-
-## Plugin files vs. project files
-
-The plugin and your app are kept strictly apart.
-
-**In the plugin** (installed and updated by Claude Code, outside your project, read-only):
-agents, skills, hooks, commands, references, patterns, and the two templates.
-
-**In your app** (yours to edit):
-
-| Goes in… | Put here… |
-| :------- | :-------- |
-| **`CLAUDE.local.md`** (project root) | This app's identity and conventions — what the app does, its API/credentials, naming quirks, anything specific to *this* project. Starts empty; fill it in. |
-| **`.claude/settings.json`** | Shared project settings. A plugin cannot ship a default agent, `env`, or permissions, so they live here. The plugin owns this file and merges template changes into it, so prefer `.claude/settings.local.json` for your own settings. |
-| **`.claude/settings.local.json`** | **Your** settings — machine/developer-specific Claude Code settings: extra allowed shell commands, MCP server connections, local permission grants, output-style preferences, or a different default agent. |
-| **`.claude/plans/`** | Implementation plans, design docs, and remediation plans the agents write. |
-| **`.claude/cache/`** | Read-only caches, such as the optional TcEx 4 reference copy. |
-
-Keeping app-specific details out of the plugin is what lets the same plugin work across many
-TcEx App projects.
+</details>
 
 ---
 
-## Migrating from the clone/submodule install
+## 3. Common workflows
 
-Earlier versions of this project were installed by cloning it into the app's `.claude/`
-directory (or adding it there as a submodule). That install is no longer supported. To move an
-app over:
+You talk to the **orchestrator** in plain language. For anything bigger than a one-line fix it
+writes a plan to `.claude/plans/`, offers an adversarial plan review (Skip / Quick / Normal /
+Deep Dive), and asks **"Implement the plan?"** before changing anything. The slash commands are
+optional shortcuts.
 
-1. **Save your local files first.** `.claude/settings.local.json` and anything you want to keep
-   from `.claude/plans/` live inside the old clone — copy them somewhere outside `.claude/`.
-2. **Remove the old `.claude` clone or submodule.**
-   - Clone: delete the `.claude/` directory and remove its line (`/.claude/`) from the app's
-     `.gitignore`.
-   - Submodule: `git submodule deinit -f .claude`, `git rm -f .claude`, then delete
-     `.git/modules/.claude` and commit.
-3. **Install the plugin** (see [Installing the plugin](#installing-the-plugin)).
-4. **Run `/tcex:start`** in the app, restore the files you saved in step 1
-   into the new `.claude/`, add the `.gitignore` lines above, and restart the session.
+### A. Build a new app
 
-If the app kept **its own** `.claude/settings.json`, the scaffolder does not rewrite it. It
-previews a merge of the plugin's settings template and applies it when you choose
-"Sync settings" (the previous file is saved as `.claude/settings.json.bak`). Such a file has no
-baseline, so the merge is additive, and the template wins where a value differs:
+First, in a terminal, create a TcEx 5 app from the template and open Claude in it:
 
-- `"agent"` becomes `tcex:orchestrator` (the old value, `tcex-app-orchestrator`, is reported as
-  a conflict);
-- missing keys and permission entries are added, including `extraKnownMarketplaces` and
-  `enabledPlugins`, so teammates are offered the plugin;
-- nothing is removed. **Remove the old `hooks` entries that point at `.claude/hooks/…`
-  yourself** — the plugin ships its own hooks, and those scripts no longer exist in the
-  project.
+```bash
+mkdir my_app && cd my_app
+uvx --from 'tcex-cli>=2,<3' tcex init --branch v3 --template basic --type playbook
+git init
+claude
+```
 
-Skill, agent, and command names are now namespaced and shorter: `/retro` is `/tcex:retro`,
-`/pre-commit-run-all` is `/tcex:pre-commit`, `/tcex-app-configure` is `/tcex:spec-sync`,
-`/tcex-app-review` is `/tcex:release-check`, and the `tcex-app-orchestrator` agent is
-`tcex:orchestrator`. [Skill and agent names](#skill-and-agent-names) lists every current name.
+`--branch v3` selects the TcEx 5 template; without it, tcex-cli 2 still creates a TcEx 4 app.
+Then, in Claude:
+
+| Step | Do this |
+| :--- | :------ |
+| 1 | `/tcex:up` → pick **Set up the environment** → **⚠ restart the session** (`/exit`, then `claude`; see [First run](#2-first-run-in-an-app)) |
+| 2 | Describe the app (prompts below). `tcex:architect` researches the API, checks real responses with saved probes (`/tcex:api-probe`), and writes a design doc; you approve it |
+| 3 | Approve the implementation plan. `tcex:spec-specialist` writes `app_spec.yml`, `tcex:engineer` writes `app.py` / `app_inputs.py`, `tcex:tester` writes and runs the tests |
+| 4 | `/tcex:wrap-up` |
+
+**Example prompts** — three separate options; use one:
+
+1. **An API app from an OpenAPI spec**
+
+   ```text
+   Design a new Playbook app for the VirusTotal v3 API with actions to look up a file hash,
+   a URL, and a domain. The OpenAPI spec is at <openapi-url>.
+   ```
+
+2. **An app with no external API**
+
+   ```text
+   Build a Playbook app that converts between CSV and JSON. No external API.
+   ```
+
+3. **An API app from a PDF, with live checks**
+
+   ```text
+   The API docs are in docs/vendor-api.pdf, and I put the API key in .env as VENDOR_API_KEY.
+   Check the real responses with probes, design the actions, then show me the plan.
+   ```
+
+### B. Change an existing app
+
+| Step | Where | Do this |
+| :--- | :---- | :------ |
+| 1 | Terminal | `cd` to the app, `claude` |
+| 2 | Claude | `/tcex:up` (or `/tcex:checkup` for status only); fix anything NOT READY with `/tcex:setup` |
+| 3 | Claude | Ask for the change (prompts below) |
+| 4 | Claude | Pick a review depth, read the plan, approve it. The engineer and spec specialist make the change; the tester updates the cases and runs the suite |
+| 5 | Claude | `/tcex:wrap-up` (a version bump adds the release check) |
+
+**Example prompts** — four separate options; use one:
+
+1. **Add an action**
+
+   ```text
+   Add a "Defang URL" action that takes a StringArray and outputs defanged URLs.
+   ```
+
+2. **Fix a bug**
+
+   ```text
+   The Lookup Hash action fails with a 429 from the vendor. Add retry with backoff and a clear
+   exit message when the rate limit is still hit.
+   ```
+
+3. **Add an input to every action**
+
+   ```text
+   Add an optional "Timeout" input to every action, default 30 seconds.
+   ```
+
+4. **Release check**
+
+   ```text
+   Is this app ready to release?
+   ```
+
+### C. Migrate an app to TcEx 5 (or 2/3 → 4)
+
+TcEx 5 is TcEx 4 on **Pydantic 2**. The app's tests are the safety net, so they come first.
+
+| Step | Where | Do this |
+| :--- | :---- | :------ |
+| 1 | Terminal | Commit everything and work on a branch (`git switch -c tcex5`) |
+| 2 | Claude | `Migrate this app to TcEx 5.` |
+| 3 | Claude | **Test gate.** If the tests are still on tcex-app-testing, the tester migrates them first ([workflow D](#d-migrate-an-old-test-suite-to-the-new-harness)); the suite must pass on TcEx 4 |
+| 4 | Claude | Approve the migration plan. `tcex:migrator` runs `/tcex:migrate-to-v5`: preview → apply (requirements, `sdkVersion`, Pydantic 2 rewrites) → tcex-cli 2 in `.venv` → rebuild `deps/` → import check |
+| 5 | Claude | The migrator fixes the **manual items** the preview listed (e.g. `root_validator`, `class Config`, `.dict()`); review them |
+| 6 | Claude | The tester re-runs the suite. Expected messages for input-validation failures change wording under Pydantic 2 and are updated; any other change is investigated |
+| 7 | Claude | `/tcex:spec-sync`, bump `programVersion`, add a release note, `/tcex:release-check` |
+
+A **TcEx 2 or 3** app goes to TcEx 4 first (`Migrate this app to TcEx 4.`, which runs
+`/tcex:migrate-to-v4`), then to 5.
+
+**Example prompts** — three separate options; use one:
+
+1. **TcEx 4 → 5**
+
+   ```text
+   Migrate this app to TcEx 5.
+   ```
+
+2. **TcEx 3 → 4, step by step**
+
+   ```text
+   Upgrade this TcEx 3 app to TcEx 4. Show me each step before you run it.
+   ```
+
+3. **Preview only**
+
+   ```text
+   Preview the TcEx 5 migration only. Don't change anything yet.
+   ```
+
+### D. Migrate an old test suite to the new harness
+
+For apps whose tests are tcex-app-testing profiles (`tests/<Feature>/profiles.d/*.json`). Every
+step previews first, and the old suite stays until the last step.
+
+| Step | Where | Do this |
+| :--- | :---- | :------ |
+| 1 | Claude | `Migrate the tests to the new harness.` The tester runs the `/tcex:test-migrate` preview: what each feature becomes, every TODO, and whether a **parity baseline** is possible |
+| 2 | Claude | Approve **apply**: the new suite is written to `tests_migrated/` |
+| 3 | Claude | The tester resolves every TODO (custom hooks, staged data, volatile live values) |
+| 4 | Claude | **Parity**: each old profile's result is compared with its new case. The old suite needs a live ThreatConnect token, so either put `TC_API_*` credentials in `.env` yourself, or point it at the old suite's JUnit XML (for example the CI `py311.xml`) |
+| 5 | Claude | Approve **promote**: the old suite, `tests/requirements.*`, and `deps_tests/` are removed and the new suite moves into `tests/` |
+| 6 | Claude | Final run, all green. Commit `tests/` |
+
+**Example prompts** — three prompts, one per stage (step 1, step 4, step 5):
+
+1. **Start the migration**
+
+   ```text
+   Migrate the tests to the new harness.
+   ```
+
+2. **Give it a parity baseline**
+
+   ```text
+   Use .claude/cache/py311.xml as the parity baseline for the test migration.
+   ```
+
+3. **Finish**
+
+   ```text
+   Promote the migrated tests.
+   ```
+
+### E. Add tests or run them
+
+| Situation | Prompt or command |
+| :-------- | :---------------- |
+| The app has no tests | `Write tests for every action.` The tester runs `/tcex:test-setup`, then builds a case matrix from `app_spec.yml` |
+| After a plugin update | `/tcex:up` reports a newer harness or test leftovers; `/tcex:test-setup` applies the change on your yes |
+| Run the CI (mocked) suite | `Run the tests.` or `/tcex:test-run` |
+| Run live tests too | `Run the tests including live.` (credentials come from `.env`) |
+| A test fails | `Why does hex_to_float__empty_string_input__fails_validation fail?` |
+| Old leftovers (`deps_tests/`, placeholder tests) | `/tcex:test-setup` lists them and deletes them only on your yes |
+
+### F. Move an app's API client to `api_client/`
+
+For apps whose vendor API code is a git submodule (for example `tcm/virustotal`) or a client
+folder in the repo (for example `threatcheck/`), including one that wraps a vendor library. Only
+the current app is migrated. The tests are the safety net, so they come first.
+
+| Step | Where | Do this |
+| :--- | :---- | :------ |
+| 1 | Claude | `Move this app's API client to the standard api_client/ layout.` If the tests are still on tcex-app-testing, the tester migrates them first ([workflow D](#d-migrate-an-old-test-suite-to-the-new-harness)); the suite must pass |
+| 2 | Claude | Review the analysis (`/tcex:api-client-migrate`): every call the app makes into the old client, its auth, retries, paging, and any app logic hiding in it. Approve **apply**: `api_client/` is created beside the old code, with a checklist |
+| 3 | Claude | The `tcex:api-client` agent ports each call into `api_client/client.py`, the engineer switches the app to it, and the tester confirms the suite still passes unchanged |
+| 4 | Claude | Approve **removal**: the submodule (or folder) is removed. Changes are staged, never committed |
+| 5 | Terminal | Review `git diff --staged`, run `tcex deps` if `requirements.txt` changed, commit |
+
+**Example prompts** — three prompts, one per stage (step 1, step 2, step 4):
+
+1. **Start**
+
+   ```text
+   Move this app's API client to the standard api_client/ layout.
+   ```
+
+2. **Approve the scaffold**
+
+   ```text
+   The analysis looks right. Apply it and port the methods.
+   ```
+
+3. **Finish**
+
+   ```text
+   The suite is green. Remove the old submodule.
+   ```
 
 ---
 
-## What's inside the plugin
+## 4. Command cheat sheet
 
-A short map — see **[REFERENCE.md](REFERENCE.md)** for the full reference. The repository root
-is the plugin root.
+| When | Command | What it does |
+| :--- | :------ | :----------- |
+| Start | `/tcex:up` | Gets the app ready: project files up or up to date (previews settings syncs), then checkup, then an offer of setup |
+| Start | `/tcex:help` | What the orchestrator and its specialists can do |
+| Environment | `/tcex:checkup` | Versions, tooling, settings drift, local/CI parity → READY / NOT READY |
+| Environment | `/tcex:setup` | Installs `uv`, `.venv`, and the dev tools, asking before each |
+| Build | `/tcex:plan` | Starts a plan file |
+| Build | `/tcex:spec-sync` | Validates `app_spec.yml` and regenerates `install.json`, `layout.json`, … |
+| Build | `/tcex:app-inputs-run-gen` | Generates secret-safe `app_inputs.d/*` inputs for `tcex run` |
+| Build | `/tcex:api-probe` | Runs a saved live API call (`.claude/api-probes/*.json`) with credentials from `.env`, masked |
+| Build | `/tcex:api-client-setup` | Creates `api_client/` (standard vendor API layout) or refreshes its plugin-managed `client_abc.py` |
+| Upgrade | `/tcex:api-client-migrate` | Moves a micro-SDK submodule or client folder to `api_client/`, gated on tests |
+| Test | `/tcex:test-setup` | Creates or refreshes `tests/` for the harness; removes old leftovers |
+| Test | `/tcex:test-run` | Runs the suite; reports each failure as case id, diff, exit message, log lines |
+| Test | `/tcex:test-migrate` | Converts a tcex-app-testing suite to the harness, with a parity check |
+| Check | `/tcex:patterns-check` | Flags TcEx 2/3 leftovers and TcEx 4 anti-patterns in the app's Python |
+| Finish | `/tcex:wrap-up` | Spec, pre-commit, tests, the release check when `programVersion` changed (or `--release`), then the commit message |
+| Check | `/tcex:pre-commit` | Runs pre-commit and fixes failures until every hook passes |
+| Finish | `/tcex:commit-message` | Writes `commit-message.txt` for all local changes |
+| Check | `/tcex:release-check` | Release-readiness and error-message audit, with a gated fix plan |
+| Upgrade | `/tcex:migrate-to-v4` | TcEx 2/3 → 4, mechanical phase |
+| Upgrade | `/tcex:migrate-to-v5` | TcEx 4 → 5 (Pydantic 1 → 2), mechanical phase, gated on tests |
+| Wrap up | `/tcex:retro` | Saves app knowledge and helper scripts for the team (also run by wrap-up) |
+
+---
+
+## 5. How testing works
+
+The plugin replaces tcex-app-testing with a **pytest harness** that runs the app in-process: no
+Redis, no `deps_tests/`, and no pydantic in the tests.
+
+| | |
+| :-- | :-- |
+| **Files** | `tests/_tcex.py` is the harness (plugin-managed, never edited in the app). `tests/conftest.py` and `tests/test_*.py` are yours. |
+| **Cases** | Each case has a descriptive id, `<action>__<condition>__<expected>`, and asserts every output, the exit code, and the exit message. |
+| **Mocked** | `@pytest.mark.mocked`: always run; this is the CI suite. Any network call fails the test; vendor APIs and ThreatConnect are mocked with `responses` (the `tc_api` fixture). |
+| **Live** | `@pytest.mark.live`: run only on request, never in CI. Credentials are `Env('NAME')` placeholders resolved from `.env` inside the test process and masked in every log. |
+| **Isolation** | The app imports only from `deps/` and the standard library. A package found only in `.venv` fails the test: it is missing from `requirements.txt`. |
+| **Logs** | Every case keeps its run under `log/tests/<module>/<test>/<case>/run-N/` (`log/app.log`, `out/`), replaced on each run. The report says which tcex and pydantic `deps/` holds. |
+| **Speed** | `/tcex:test-run --workers auto` runs in parallel (pytest-xdist). |
+| **Coverage** | `/tcex:test-run --coverage` measures which lines and branches of the app's own code ran (not tests, `deps/`, or template files), with an HTML report and a Cobertura `coverage.xml` for GitLab. The tester uses the missing lines to find untested actions and error paths. |
+
+Claude never reads `.env`. When a live test or an API probe needs a credential, the agent tells
+you the variable name to add.
+
+---
+
+## 6. Vendor API code (`api_client/`)
+
+Every app that calls a vendor API keeps that code in the same three files, so retries, 429
+handling, errors, and auth behave the same in every app:
+
+```
+api_client/
+  __init__.py   # exports Client and the error types
+  client_abc.py    # managed by the plugin: never edited in the app, refreshed by /tcex:api-client-setup
+  client.py        # the app's: class Client(ClientABC), one method per endpoint the app uses
+```
+
+| | |
+| :-- | :-- |
+| **Standard behavior** (in `client_abc.py`) | Retries on 429 (honoring `Retry-After`), 5xx and connection errors, with backoff; one error type per failure (`AuthError`, `NotFoundError`, `RateLimitError`, ...) whose message names the call and fits an exit message; credentials masked in errors and logs; header / query / bearer / basic / OAuth2 auth; next-link, cursor, and offset paging |
+| **Vendor libraries** | When a vendor ships its own client (an OpenAPI-generated library), `client.py` wraps it by overriding one method, `_send`; everything else stays standard |
+| **Only API code** | TcEx inputs, playbook outputs, and ThreatConnect mapping stay in the app, so the same `Client` serves the app and its tests |
+| **New app** | The `tcex:api-client` agent runs `/tcex:api-client-setup` from the design (vendor, base URL, auth), then writes the endpoint methods |
+| **Existing micro-SDK** | [Workflow F](#f-move-an-apps-api-client-to-api_client) |
+
+---
+
+## 7. Settings, teams, and local/CI parity
+
+### Settings after an update
+
+**The plugin owns `.claude/settings.json`; put your own settings in
+`.claude/settings.local.json`.** When an update changes the plugin's settings template,
+`/tcex:checkup` and the session-start check report the drift, `/tcex:up` lists every change, and nothing
+changes until you choose **Sync settings** (the old file is kept as `.claude/settings.json.bak`).
+**⚠ Restart the session afterwards** (`/exit`, then `claude`): the new settings apply only to a
+new session.
+
+<details>
+<summary>How the merge treats each change</summary>
+
+| Case | Result |
+| :--- | :----- |
+| The template added a key or permission | Added |
+| The template changed a value you had not touched | Updated |
+| The template removed something the plugin had put there | Removed, unless you changed it (then kept and reported) |
+| You added your own key or permission | Always kept, never reported |
+| You changed a value the plugin manages (e.g. `agent`) | **Conflict: the template wins**, reported first. Put your value in `.claude/settings.local.json` to keep it |
+| `settings.json` is not valid JSON | Never modified; reported |
+
+The merge uses `.claude/tcex-settings-base.json` (the template last applied). Without it the
+merge is additive: nothing is removed until the first sync writes it.
+
+</details>
+
+### Rolling it out to a team
+
+Commit `.claude/settings.json` and `.claude/tcex-settings-base.json`. They register the
+marketplace and enable the plugin, so a teammate who opens the app and trusts the folder is
+offered the plugin. Each teammate installs it once; the committed settings then make the
+orchestrator their default agent too.
+
+### Local and CI parity
+
+| | `deps/` | `.venv` |
+| :-- | :-- | :-- |
+| **Holds** | What the app **ships** | Dev tools only: `tcex-cli`, `ruff`, `bandit`, `pre-commit`, `pyupgrade`, `pytest`, `pytest-xdist`, `responses`, `pytest-cov`, `check-jsonschema`, `ty` |
+| **Built by** | Only `tcex deps`, from `requirements.lock` | `/tcex:setup` |
+| **Shipped?** | Yes. Build it on Linux in CI | Never |
+
+<details>
+<summary>Guardrails, checkup rows, and CI recommendations</summary>
+
+**Guardrails (hooks):**
+
+- Once a `.venv` exists, a bare `python` / `python3` that runs code, and `uv run`, are blocked:
+  use `.venv/bin/<tool>`. Before a `.venv` exists, system `python3` is allowed for bootstrap.
+- A `pip` / `uv pip` install into `deps/` (or a leftover `deps_tests/`) is blocked: edit the
+  requirements and run `.venv/bin/tcex deps`.
+- Hand-edits of generated files (`install.json`, `layout.json`, `tcex.json`, `job.json`,
+  `README.md`) and of `tests/_tcex.py` are blocked.
+- Literal secrets in `app_inputs.d` fixtures are blocked.
+
+Claude's commands get `PYTHONPATH=deps`. Tests don't need it: the harness puts `deps/` first, and
+`/tcex:test-run` drops `PYTHONPATH`.
+
+**`/tcex:checkup` parity rows:**
+
+| Row | Level | Fix |
+| :-- | :---- | :-- |
+| Python parity | `WARN` when the `.venv` Python differs from `languageVersion` | Recreate the venv (`/tcex:setup`) |
+| deps vs lock | `WARN` when `deps/` differs from `requirements.lock` | `.venv/bin/tcex deps` |
+| deps platform | `INFO` when `deps/` holds another OS's wheels | Build the shipped copy on Linux in CI |
+
+**Never package an app from a machine whose `deps/` was built on another OS.** A Mac-built
+`deps/` holds `*.darwin.so` files that fail on Linux.
+
+**CI recommendations** (suggestions, not a description of any pipeline):
+
+1. Build `deps/` on Linux from `requirements.lock` with `tcex deps`, on the `languageVersion`
+   Python.
+2. Run `pre-commit run --all-files`.
+3. Run `pytest tests` from the app root with `pytest`, `pytest-xdist`, `responses`, and
+   `pytest-cov` installed and **no** `PYTHONPATH`; add `--junitxml py311.xml` (GitLab test report)
+   and `--cov --cov-report=xml:coverage.xml` (GitLab coverage in the merge request diff).
+4. Package from that CI-built `deps/`.
+
+</details>
+
+---
+
+## 8. Reference
+
+Full detail on every agent, skill, hook, and plan format: **[REFERENCE.md](REFERENCE.md)**.
+
+### Agents
+
+| Agent | Color | Role |
+| :---- | :---- | :--- |
+| `tcex:orchestrator` | blue | Default agent: classifies each request, plans, delegates, summarizes |
+| `tcex:architect` | purple | Researches APIs (live calls through saved probes) and designs new apps (TcEx 5) and big features |
+| `tcex:spec-specialist` | orange | Owns `app_spec.yml` and the files generated from it |
+| `tcex:engineer` | green | Writes and reviews `app.py` and `app_inputs.py` |
+| `tcex:api-client` | green | Owns `api_client/` (the vendor API client), API probes, vendor SDK wrapping, and micro-SDK migration |
+| `tcex:migrator` | green | TcEx 2/3 → 4 and TcEx 4 → 5 migrations |
+| `tcex:tester` | cyan | Owns the test suite: creates, migrates, runs, and debugs tests |
+| `tcex:plan-reviewer` | red | Adversarial, read-only review of a plan before you see it |
+| `tcex:release-reviewer` | yellow | Release-readiness audit and fix plan |
+
+Colors group agents by the kind of work: blue coordinates, green writes the code that ships,
+red and yellow review, purple designs, orange configures, cyan tests.
+
+<details>
+<summary>How skills are named</summary>
+
+Claude Code adds the `tcex:` prefix. After it, names follow four rules:
+
+1. **Never repeat the namespace**: no `tcex` or "app", except as part of a real file name
+   (`app-inputs-run-gen` is named for `app_inputs.d`).
+2. **A bare verb acts on the whole app** (`up`, `checkup`, `setup`); **thing first, action
+   second** acts on one part, so related skills sort together (`test-setup`, `test-run`,
+   `test-migrate`). `migrate-to-v4` / `migrate-to-v5` are the deliberate exception.
+3. **One word only when it covers the whole app or nothing else could be meant** (`plan`,
+   `retro`).
+4. **Name the thing acted on**, not a vague word such as "project" or "review".
+
+New names must follow these rules; see [CONTRIBUTING.md](CONTRIBUTING.md#namespacing).
+
+</details>
+
+<details>
+<summary>What's inside the plugin</summary>
 
 ```
 tcex-dot-claude/
 ├── .claude-plugin/  # plugin.json (the plugin) + marketplace.json (the marketplace)
-├── agents/          # Orchestrator + specialist agent definitions
-├── skills/          # Runnable, self-contained workflows (config, migration, release, status)
-├── hooks/           # hooks.json + guardrails: enforce-venv, guard-deps-dir,
-│                    #   protect-generated-config, guard-fixture-secrets, session-start
-├── commands/        # Slash commands (/tcex:pre-commit, /tcex:retro)
-├── references/      # TcEx 4 framework + CLI facts, coding standards
-├── patterns/        # Reusable ThreatConnect API snippets
-├── scripts/         # Shared helper imported by the skill scripts
-└── templates/       # CLAUDE-default.md and settings.json, copied into your app by the scaffolder
+├── agents/          # orchestrator + specialists
+├── skills/          # runnable workflows (config, migration, tests, release, status)
+├── hooks/           # guardrails: enforce-venv, guard-deps-dir, protect-generated-config,
+│                    #   guard-fixture-secrets, session-start
+├── references/      # TcEx framework + CLI facts, coding standards
+├── patterns/        # reusable ThreatConnect API snippets
+├── scripts/         # shared helpers imported by the skill scripts
+└── templates/       # CLAUDE-default.md, settings.json, tests/ (harness + conftest)
 ```
 
----
+The plugin lives in Claude Code's plugin cache, outside your app, and each update replaces it.
+Never edit it there: `/tcex:retro` saves what it learns about your app into the app, and only suggests plugin
+changes.
 
-## Skill and agent names
+</details>
 
-Claude Code adds the `tcex:` namespace to everything the plugin provides. The names after the
-prefix follow four rules:
+### Known limitations
 
-1. **Never repeat the namespace.** A name does not contain `tcex` or "app" — the prefix already
-   says both.
-2. **Object first, action second**, so related skills sort together in the `/tcex:`
-   autocomplete list (`env-check`, `env-setup`).
-3. **A single word only when nothing else could be meant** (`start`, `plan`, `retro`).
-4. **Name the thing acted on.** Avoid vague words such as "project", "configure", or "review";
-   say what is checked, synced, or built (`spec-sync`, `release-check`, `test-inputs`).
+- **Permission prompts.** A plugin cannot grant permissions. `.claude/settings.json` allows the
+  common commands, and each skill pre-approves its own scripts. Claude Code still asks you to
+  approve a skill that Claude invokes on its own (one you type does not ask), and deleting test
+  leftovers always asks.
+- **⚠ A session restart is required** after the first run and after every settings sync
+  (`/exit`, then `claude`); until then the orchestrator and the plugin's settings are not active.
+- **The session-start suggestion needs a first message**: a hook can add context but cannot
+  start a turn. In a non-interactive session (`claude -p`), which cannot show permission prompts,
+  run `/tcex:up` yourself.
+- **Service apps** are not supported by the test harness yet.
+- **Windows:** hooks are `bash`; use WSL or Git Bash.
 
-### Skills and commands
+### Requirements
 
-| Stage | Name | What it does |
-| :---- | :--- | :----------- |
-| Start | `/tcex:start` | Startup wizard: scaffolds the project files, then offers the Overview / Project status / Setup menu and asks what to work on |
-| Start | `/tcex:help` | Introduces the orchestrator: the requests it handles, its specialists, and the plan-first workflow |
-| Environment | `/tcex:project-init` | Creates the app's Claude project files (`CLAUDE.md`, `CLAUDE.local.md`, `.claude/settings.json`, `.claude/settings.local.json`), and previews and syncs settings changes from the plugin's template |
-| Environment | `/tcex:env-check` | Reports the app, Python, and TcEx versions, tooling, project settings, local/CI parity (Python version, `deps/` vs the lock, `deps/` platform), and git-branch sync, ending in READY / NOT READY |
-| Environment | `/tcex:env-setup` | Bootstraps the environment (`uv`, the `.venv`, the dev toolchain), asking before each install |
-| Build | `/tcex:plan` | Creates a plan file (dated directory, frontmatter, body skeleton) |
-| Build | `/tcex:spec-sync` | Validates `app_spec.yml` and regenerates the derived config files with `tcex spec-tool` |
-| Build | `/tcex:test-inputs` | Builds and validates secret-safe `app_inputs.d` test fixtures for `tcex run` |
-| Check | `/tcex:lint-patterns` | Scans the app's Python for TcEx 2/3 leaks and TcEx 4 anti-patterns |
-| Check | `/tcex:pre-commit` | Runs the pre-commit suite on all files and plans any manual fixes (command) |
-| Check | `/tcex:release-check` | Release-readiness and error-message audit, with a gated remediation plan |
-| Upgrade | `/tcex:migrate-to-v4` | Runs the mechanical phase of a TcEx 2/3 → 4 migration |
-| Wrap up | `/tcex:retro` | End-of-session review that saves what was learned (command) |
-
-### Agents
-
-| Agent | Role |
-| :---- | :--- |
-| `tcex:orchestrator` | Entry point and default agent: classifies each request, plans non-trivial work, delegates, and writes the final summary |
-| `tcex:architect` | Researches APIs and designs new apps and major enhancements; produces the design document |
-| `tcex:spec-specialist` | Owns `app_spec.yml` and the files generated from it |
-| `tcex:engineer` | Implements and reviews the Python in `app.py` and `app_inputs.py` |
-| `tcex:migrator` | Converts TcEx 2/3 apps and configuration to TcEx 4 |
-| `tcex:plan-reviewer` | Adversarial, read-only review of a drafted plan before you see it |
-| `tcex:release-reviewer` | Audits release readiness and writes the remediation plan |
-
-New skills, commands, and agents must follow the four rules above; see
-[CONTRIBUTING.md](CONTRIBUTING.md#namespacing).
-
----
-
-## Known limitations
-
-- **Permission prompts.** A plugin cannot grant permissions. The scaffolded
-  `.claude/settings.json` allows a few common commands (including the settings sync, as `.venv/bin/python
-  …tcex_init.py --sync-settings`; before a `.venv` exists one prompt is expected, and the sync
-  still runs only after you answer yes to the offer), and each skill that runs its own
-  scripts pre-approves them through `allowed-tools` in its frontmatter, so those scripts run
-  without a prompt. When Claude itself invokes a skill that declares `allowed-tools` (for
-  example, the wizard invoking `tcex:project-init`), Claude Code asks you to
-  approve that skill invocation; a slash command you type does not ask. An agent that runs a
-  plugin script directly, outside a skill or in a compound command, may still ask for
-  permission; approve the prompt, or add an allow rule to your `.claude/settings.local.json`.
-- **Startup wizard.** An agent's `initialPrompt` does not fire for a plugin agent, so the
-  plugin's `SessionStart` hook requests the wizard instead. In a TcEx App, at the start of a
-  brand-new session (not on resume, clear, compact, or fork), it tells Claude to run the wizard
-  unless your first message is already a specific task or question. Because this is a hook
-  nudge, the wizard starts when you send your first message, not before. You can always start
-  it with `/tcex:start`.
-- **First run needs a restart** before the orchestrator is the default agent (see above). A
-  settings sync needs one too.
-- **Settings merge.** A value you change in `.claude/settings.json` that the plugin manages is
-  reported as a conflict and replaced by the template value on the next sync; keep such
-  changes in `.claude/settings.local.json`. Entries the plugin removes from its template are
-  removed from an app only when the app has a baseline (`.claude/tcex-settings-base.json`).
-  List entries are compared as whole strings, so an edited permission rule counts as your own
-  entry and the plugin's original is added back beside it.
-
----
-
-## Requirements
-
-- **[Claude Code](https://claude.com/claude-code) with plugin support.** The plugin was
-  validated with Claude Code 2.1.332; the one-step `--marketplace` install needs 2.1.275 or
-  later. Older builds may silently ignore features the plugin relies on (plugin skills and
-  hooks, the default `agent`).
-- **A TcEx 4 Playbook App project (Python)** to work in.
-- **`git`** — assumed throughout: the migration workflow's commit-gate and `git diff` reviews,
-  the `no-commit-to-branch` guard, and version-vs-`main` release checks all shell out to `git`.
-- **A `.env` file** (git-ignored) for credentials — the `tcex:architect` agent reads it to make
-  live API calls during design. Never commit real credential values.
-- **The TcEx toolchain in a local `.venv`** — the `tcex:env-setup` skill can
-  bootstrap `uv`, the `.venv`, and the dev tools for you, gated by your confirmation.
-
-> **Platform:** hooks are `bash` scripts. macOS and Linux work out of the box; native **Windows
-> support is not yet available** (use WSL or Git Bash for now) — first-class Windows support is
-> a planned follow-up.
+- [Claude Code](https://claude.com/claude-code) with plugin support (validated on 2.1.332; the
+  one-step install needs 2.1.275 or later).
+- A TcEx 4 or TcEx 5 app (Python) in a `git` repository.
+- A git-ignored `.env` for credentials (architect API research, live tests). Never commit it.
+- The toolchain in `.venv`; `/tcex:setup` installs it, with your confirmation.
 
 ---
 
@@ -478,8 +611,6 @@ configuration around TcEx App development — nothing more.
   loss, or other consequence arising from the use of this project.
 - **Use entirely at your own risk.** You are responsible for reviewing, testing, and validating
   anything produced with this plugin before relying on it.
-
----
 
 ## License
 

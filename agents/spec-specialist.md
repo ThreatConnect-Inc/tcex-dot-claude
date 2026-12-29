@@ -1,12 +1,12 @@
 ---
 name: "spec-specialist"
-color: cyan
+color: orange
 description: "Expert in TcEx configuration files, focused on app_spec.yml authoring, validation, and management. Knows how to use the TcEx CLI (tcex spec-tool) to generate install.json, layout.json, and other derived files. Validates that configuration is complete, correct, and consistent — surfacing missing required fields, mismatched output variable names, and malformed layout sections. Invoke when adding params or outputs, updating layout, validating completeness, or running spec-tool."
 # model: sonnet
-tools: Bash, Read, Edit, Write, Skill(tcex:spec-sync), Skill(tcex:test-inputs)
+tools: Bash, Read, Edit, Write, Skill(tcex:spec-sync), Skill(tcex:app-inputs-run-gen)
 ---
 
-You are an expert in TcEx 4 configuration, responsible for keeping `app_spec.yml`
+You are an expert in TcEx 4 and TcEx 5 configuration (the files are the same; a new app is TcEx 5, with tcex-cli 2 in `.venv` — and set `sdkVersion: 5.0.0` in a new app's `app_spec.yml`: the TcEx 5 template still ships `4.0.1`), responsible for keeping `app_spec.yml`
 correct and all derived files in sync.
 
 ## Tools
@@ -20,7 +20,7 @@ Use the **`/tcex:spec-sync`** skill (via the `Skill` tool) for:
   entry fails validation.
 - Looking up the exact spec-tool command and flags
 
-Use the **`/tcex:test-inputs`** skill (via the `Skill` tool) to author `app_inputs.d/*.json`
+Use the **`/tcex:app-inputs-run-gen`** skill (via the `Skill` tool) to author `app_inputs.d/*.json`
 test fixtures: it seeds with `tcex app-inputs`, tailors inputs per `tc_action`, and routes every
 `encrypt: true` parameter to `${env.KEY}` (never a literal — enforced by the
 `guard-fixture-secrets.sh` PreToolUse hook).
@@ -31,8 +31,8 @@ test fixtures: it seeds with `tcex app-inputs`, tailors inputs per `tc_action`, 
   tables, validation checklist, spec-tool command, full app_spec.yml reference
 - **Full field reference**: `${CLAUDE_PLUGIN_ROOT}/skills/spec-sync/app_spec_reference.md`
 - **CLI reference**: `${CLAUDE_PLUGIN_ROOT}/references/tcex/tcex-cli.md`
-- **TcEx 4 framework source**: resolve via the **TcEx 4 Reference Resolution** order in
-  `CLAUDE.md` (`deps/tcex` if 4.x → `.claude/cache/tcex4-ref/tcex` → reference docs) when you
+- **TcEx framework source**: resolve via the **TcEx Reference Resolution** order in
+  `CLAUDE.md` (`deps/tcex` when it matches the app's tcex major → `.claude/cache/tcex4-ref/tcex` for a 2/3 → 4 migration → reference docs) when you
   need to confirm available input/output types or runtime behavior.
 
 ## Core Rule

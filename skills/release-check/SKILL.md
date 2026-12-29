@@ -29,7 +29,7 @@ layer; when you find yourself eyeballing a whole tree by hand, that belongs in a
 
 | Script | Surfaces (facts only) | Exit code |
 | :----- | :-------------------- | :-------- |
-| `tcex_check_release.py` | Pre-commit result, schema validation, version hygiene vs. `main`, and an inventory of every `@OnException`/`@OnSuccess`/`self.tcex.exit.exit()` with anti-pattern flags | `0` clean (warnings allowed); `1` a mechanical FAIL or a BLOCKER anti-pattern |
+| `tcex_check_release.py` | Pre-commit result, schema validation, version hygiene vs. `main`, a `package.app_version` override in `tcex.json`, and an inventory of every `@OnException`/`@OnSuccess`/`self.tcex.exit.exit()` with anti-pattern flags | `0` clean (warnings allowed); `1` a mechanical FAIL or a BLOCKER anti-pattern |
 | `tcex_check_self_serve.py` | Every `except` clause keyed per-clause: `except_type` (specific/broad/bare), surfaced `messages` (`literal` or `<dynamic: …>`), `logs_traceback`, `guard_hint` (remote-ingestion / input-validation / internal), and a generic-message triage flag | `0` nothing flagged generic; `1` ≥1 message flagged (generic prefix **and** no remediation noun) |
 
 ```bash
@@ -64,6 +64,39 @@ fold into the single release plan; standalone it is the whole job. Mode is chose
 Run both scripts (above). `tcex_check_release.py` exit `1` means a mechanical BLOCKER
 (pre-commit failure, schema failure, version not bumped, or a BLOCKER anti-pattern). Read the
 reports; the scripts have surfaced the facts — you rate them in R2–R4 and the self-serve step.
+
+**Package contents (check I) — BLOCKER.** `tcex package` copies `.claude/`, `CLAUDE.md`, and
+`CLAUDE.local.md` into the app unless `package.excludes` in `tcex.json` lists them, so settings
+and team notes reach customers. `tcex.json` is generated and protected: give the user the exact
+entries to add (a manual step), then re-run the check. A package already built or released with
+them should be inspected for secrets; tell the user.
+
+**Git hygiene (check G) and lint tooling (check H) — WARNINGs.** G: the app's own `.gitignore`
+must cover the plugin's working files (plans, caches, local settings); recommend
+`tcex:up --sync-gitignore`, and for committed plans `git rm -r --cached .claude/plans` (the user
+runs it). H: linting and formatting are ruff's job; a `.pre-commit-config.yaml` that still runs
+pylint, black, isort, pydocstyle, flake8, autopep8 or yapf gets a remediation step to switch to
+the `ruff` and `ruff-format` hooks of the current app template. A pre-commit "environment gap"
+(a hook's program missing from `.venv`) is not a code failure: say which program, and recommend
+`tcex:setup` or replacing the hook — never install packages from the review.
+
+**Package version (check E) — a strong WARNING.** `tcex package` names the folder inside the zip
+`<app_name>_<version>`, and that name is the app's **unique key** in ThreatConnect (the ATIP
+database). Without an override the version is `v<major>` from `programVersion` (`v2`);
+`package.app_version` in `tcex.json` overrides it (and the `programName` spec-tool writes to
+`job.json`). It exists for legacy apps released under a non-standard key such as `v2.0`, and
+spec-tool keeps it when it regenerates `tcex.json`.
+
+**The rule:** once released, the key never changes on a minor or patch release; a major release
+gets a new key (`v1` → `v2`, or `v1.0` → `v2`). The finding's `action` says which applies:
+
+- **`remove`** (major bump vs `main`) — put removing it in the plan, so the new key is
+  `<app_name>_v<major>`. `tcex.json` is generated and the `protect-generated-config` hook blocks
+  Claude from editing it, so this is a **manual step for the user** (name the key and file);
+  then regenerate with `tcex:spec-sync` so a Job app's `job.json` `programName` follows.
+- **`keep`** (minor/patch, or `main` unreadable) — **never** propose removing it: that would
+  change the app's key and break upgrades. Report it as a warning that it must be removed at the
+  next major release.
 
 ## R2 — Rate exit-message quality
 
@@ -200,7 +233,7 @@ audit gets its own (`--name self_serve_audit --prompt "Self-serve error-message 
   --affected-areas app_spec,implementation
 ```
 
-It creates `.claude/plans/<date>/<YYYYMMDD>_release_review.md` with the frontmatter and body
+It creates `.claude/plans/<YYYY-MM>/<YYYYMMDD>_release_review.md` with the frontmatter and body
 skeleton below; fill the Audit Results and Remediation Steps.
 
 ### Frontmatter (written by the scaffold)
@@ -243,14 +276,8 @@ regenerate derived files:
 
 # Commit message (release review)
 
-When the review is clean (or all approved fixes are applied), generate the commit message with the
-global skill:
-
-```
-/generate-commit-message
-```
-
-It writes `commit-message.txt` at the repo root; it does **not** stage or commit.
+When the review is clean (or all approved fixes are applied), run the `tcex:commit-message`
+skill. Skip this when `tcex:wrap-up` started the review; it writes the message itself.
 
 ---
 

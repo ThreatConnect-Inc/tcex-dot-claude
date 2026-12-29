@@ -10,7 +10,7 @@
     {
       "name": "tcex",
       "source": "./",
-      "description": "Multi-agent workflow for building, migrating, configuring, and reviewing ThreatConnect TcEx 4 Playbook Apps."
+      "description": "Multi-agent workflow for building, migrating, testing, and reviewing ThreatConnect TcEx 4 and TcEx 5 apps."
     }
   ]
 }
