@@ -6,6 +6,12 @@
 - Favor composition over inheritance when the relationship isn't clearly "is-a".
 - Keep classes focused on a single responsibility.
 
+## No Customer Names
+
+Never put a customer's name, domain, tenant ID, hostname, or data in code, comments,
+identifiers, messages, tests, fixtures, or docs. Use invented values such as `Acme` and
+`example.com`.
+
 ## Logging
 
 Normalize all log messages using consistent `key=value` pairs in f-strings. Messages should be structured and searchable.

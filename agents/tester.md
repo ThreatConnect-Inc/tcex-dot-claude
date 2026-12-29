@@ -109,6 +109,9 @@ evidence and hand it back (to `tcex:engineer`, through the orchestrator).
    value for `ANY` to hide a change, no `skip` without a stated reason. If behavior changed on
    purpose, update the expected value and say which change caused it.
 
+**No customer names or customer data** in cases, ids, or fixtures: a payload captured from a
+customer's system is rewritten with invented values (`Acme`, `example.com`) before it is saved.
+
 ## Workflows
 
 Run tests only through **`/tcex:test-run`** (never bare `pytest`): it runs the app's `.venv`

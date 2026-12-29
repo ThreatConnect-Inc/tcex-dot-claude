@@ -67,8 +67,8 @@ reports; the scripts have surfaced the facts — you rate them in R2–R4 and th
 
 **Package contents (check I) — BLOCKER.** `tcex package` copies `.claude/`, `CLAUDE.md`, and
 `CLAUDE.local.md` into the app unless `package.excludes` in `tcex.json` lists them, so settings
-and team notes reach customers. `tcex.json` is generated and protected: give the user the exact
-entries to add (a manual step), then re-run the check. A package already built or released with
+and team notes reach customers. Add the entries as described under *Changing package.excludes*,
+then re-run the check. A package already built or released with
 them should be inspected for secrets; tell the user.
 
 **Package archive (check J).** Opens the newest `.tcx` in `target/` and judges file names and
@@ -78,8 +78,8 @@ package, or the detail says it is older than the source, build one with `.venv/b
 package has been checked.
 
 - **FAIL**: secrets, logs, backup or editor files, Claude or git files. The fix is to remove the
-  file from the working folder, or add it to `package.excludes` in `tcex.json` (generated and
-  protected, so a manual step for the user), then rebuild. Never delete a user's file without
+  file from the working folder, or add it to `package.excludes` (see *Changing
+  package.excludes*), then rebuild. Never delete a user's file without
   asking. If a package with secrets was already released, say so: rotate them.
 - **WARNING**: untracked, tooling, or large files. Go through each with the user: it belongs in
   the app (commit it), or it does not (exclude or remove it).
@@ -110,6 +110,22 @@ gets a new key (`v1` → `v2`, or `v1.0` → `v2`). The finding's `action` says 
 - **`keep`** (minor/patch, or `main` unreadable) — **never** propose removing it: that would
   change the app's key and break upgrades. Report it as a warning that it must be removed at the
   next major release.
+
+### Changing package.excludes
+
+`tcex.json` is generated, and the `protect-generated-config` hook blocks editing it. The one
+exception is `package.excludes`, which `app_spec.yml` does not carry and spec-tool keeps. Change
+it only with this script, from the app root:
+
+```bash
+.venv/bin/python ${CLAUDE_SKILL_DIR}/tcex_package_excludes.py --add .claude CLAUDE.md CLAUDE.local.md
+```
+
+It previews. Show the user the changes and run it again with `--apply` only on their yes;
+`--remove` takes entries out. A pattern matches the path from the app root, so name the file or
+folder (`env.bak`, `notes.md`, `sample-data`). Never edit `tcex.json` another way.
+
+---
 
 ## R2 — Rate exit-message quality
 
@@ -170,6 +186,11 @@ that need reading the spec and `CLAUDE.md`. Record `✅` / `❌` with a specific
 9. **`programMain` is set** — present, not a placeholder.
 10. **`sdkVersion` and `languageVersion` are set** — both present and non-empty.
 11. **`releaseNotes` ordering** — entries in descending version order (newest first).
+12. **No customer names** — read the hand-written code, `app_spec.yml` (labels, notes, release
+    notes), tests, probes, `CLAUDE.local.md`, and docs for a customer's name, domain, tenant ID,
+    hostname, or data. Vendor and product names are fine. Any hit is a BLOCKER: report the file
+    and line. No script can know the names, so this is read, not grepped; when unsure whether a
+    name is a customer, ask.
 
 ---
 

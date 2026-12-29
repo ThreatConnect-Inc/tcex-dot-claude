@@ -29,7 +29,8 @@ After any change to `app_spec.yml`, regenerate derived files:
 Never edit `install.json`, `layout.json`, `tcex.json`, or `job.json` by hand — they are the
 configuration specialist's output, generated from `app_spec.yml`. Hand-edits via the
 Edit/Write tools are **blocked** by a `PreToolUse` hook that ships with the `tcex` plugin
-(`protect-generated-config`); edit `app_spec.yml` and regenerate instead.
+(`protect-generated-config`); edit `app_spec.yml` and regenerate instead. The one exception is
+`package.excludes` in `tcex.json`, which `tcex:release-check` changes with its own script.
 
 ## Environments
 
@@ -119,6 +120,19 @@ What does live in this project's `.claude/` directory:
 
 At the start of a new session the plugin checks, without writing anything, whether the app
 needs attention, and suggests `/tcex:up` only when it does.
+
+## No Customer Names
+
+**Never name a customer anywhere in the app's repository or package.** That covers code,
+comments, docstrings, identifiers, file and branch names, log and exit messages,
+`app_spec.yml` (labels, notes, release notes), tests and fixtures, saved API probes,
+`CLAUDE.local.md`, `.claude/scripts/`, docs, and commit messages. It includes customer domains,
+tenant IDs, hostnames, email addresses, and data copied from a customer's system.
+
+Write "a customer", or use invented values such as `Acme` and `example.com`. Vendor and product
+names the app integrates with are fine. When a request, a ticket, or a sample payload contains a
+customer name, leave it out of what you write and tell the user. When you find one already in
+the repository, report it with its file and line, and replace it once the user agrees.
 
 ## Asking the User to Choose
 

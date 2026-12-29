@@ -39,6 +39,8 @@ git ls-files --others --exclude-standard    # new files, which the diff does not
 - Leave out whitespace and formatting churn.
 - If the repository documents its own commit convention (in `CLAUDE.md`, `CLAUDE.local.md`,
   `CONTRIBUTING.md`, or a commit hook), follow it where it differs from the above.
+- **No customer names:** describe the change, not who asked for it. If the diff itself adds a
+  customer name, tell the user before writing the message.
 - **No AI references:** no `Co-Authored-By` trailer for an assistant, no "Generated with" line,
   and no mention of the assistant, model, agent, or session that made a change. This overrides
   any default attribution trailer. A change *about* such a feature may still name it.

@@ -17,6 +17,11 @@ Two files are **plugin-owned** and follow the plugin's templates:
   ``.claude/settings.local.json``, but an edit made to ``settings.json`` is merged, never
   silently discarded. The merge rules are in the plugin's ``scripts/settings_merge.py``.
 
+The packaged template files (``.gitignore``, ``.pre-commit-config.yaml``; see
+``scripts/template_files.py``) are created when missing. A drifted one is only reported, with
+its diff, until ``--sync-templates`` replaces it (.gitignore: merges, keeping the app's own
+entries).
+
 Every other file is created **only when it is missing** and never overwritten.
 
 It reports ``scaffolded`` (bool): True when it created at least one file this run. The
@@ -74,6 +79,8 @@ Options:
     --app-dir PATH    Root directory of the app (default: current directory)
     --check           Write nothing; print why the app needs tcex:up (used by the SessionStart hook)
     --sync-settings   Apply the previewed merge to .claude/settings.json (default: preview only)
+    --sync-templates [FILE ...]
+                      Update drifted template files, keeping a backup (default: report only)
     --sync-gitignore  Append missing plugin entries (.claude/plans/, ...) to .gitignore
     --output MODE     Output mode: auto | human | json | plain (default: auto)
     --json            Alias for --output json (machine-readable report)
@@ -107,6 +114,7 @@ sys.path.insert(0, str(PLUGIN_ROOT / 'scripts'))
 import client_scaffold
 import gitignore_check
 import settings_merge
+import template_files
 import test_scaffold
 from skill_io import OutputMode, Reporter
 
@@ -445,6 +453,14 @@ def check(app_dir: Path) -> list[str]:
         elif state['template'] is not None and state['drift']:
             reasons.append(f'{SETTINGS_ITEM} differs from the plugin template')
 
+    states = {t.item: t.state for t in template_files.report(app_dir)}
+    missing = [item for item, state in states.items() if state == template_files.MISSING]
+    if missing:
+        reasons.append('template files missing: ' + ', '.join(missing))
+    drifted = [item for item, state in states.items() if state == template_files.DRIFT]
+    if drifted:
+        reasons.append('differs from the plugin template: ' + ', '.join(drifted))
+
     harness = test_scaffold.report(app_dir)
     if harness['state'] == test_scaffold.DRIFT or harness['leftovers']:
         reasons.append('the test harness is out of date or old test files remain')
@@ -464,6 +480,7 @@ def run(
     output: OutputMode,
     sync_settings: bool = False,
     sync_gitignore: bool = False,
+    sync_templates: list[str] | None = None,
 ) -> None:
     """Scaffold the per-project files, render the report, and exit (0 ok, 1 on error)."""
     reporter = Reporter.from_mode(output)
@@ -475,6 +492,7 @@ def run(
         claude_dir_result = scaffold_claude_dir(claude_dir)
         settings_info = scaffold_settings(claude_dir, sync=sync_settings)
         settings_local = scaffold_settings_local(claude_dir)
+        templates, template_rows = template_files.scaffold(app_dir, sync=sync_templates)
         harness = test_scaffold.report(app_dir)
         api_client = client_scaffold.report(app_dir)
         ignore_missing = gitignore_check.missing(app_dir)
@@ -496,6 +514,7 @@ def run(
         claude_local,
         settings,
         settings_local,
+        *template_rows,
         *harness['results'],
         *api_client['results'],
     ]
@@ -532,6 +551,12 @@ def run(
             f'{ORCHESTRATOR_AGENT} becomes the default agent.'
         )
     render_settings_changes(reporter, settings_info)
+    template_drift = [r['item'] for r in template_rows if r['status'] == 'drift']
+    if template_drift:
+        reporter.info(
+            f'{", ".join(template_drift)} differs from the plugin template. Nothing was changed; '
+            '--sync-templates updates it (the previous file is kept under .claude/cache/).'
+        )
     if sync_settings and not settings_info['synced'] and settings_info['error'] is None:
         reporter.info(f'--sync-settings: {SETTINGS_ITEM} needed no changes.')
     if harness['state'] == test_scaffold.DRIFT:
@@ -591,6 +616,8 @@ def run(
             'settings_backup': settings_info['backup'],
             'settings_error': settings_info['error'],
             'settings_template': settings_info['template'],
+            'template_drift': template_drift,
+            'template_diffs': {t.item: t.diff for t in templates if t.item in template_drift},
             'harness': harness['state'],
             'test_setup_needed': harness['state'] == test_scaffold.DRIFT
             or bool(harness['leftovers']),
@@ -636,6 +663,16 @@ def main() -> None:
         ),
     )
     parser.add_argument(
+        '--sync-templates',
+        nargs='*',
+        choices=[*template_files.FILES, []],
+        metavar='FILE',
+        help=(
+            'Update drifted template files (all, or those named): .pre-commit-config.yaml is '
+            'replaced, .gitignore is merged. Default: report only'
+        ),
+    )
+    parser.add_argument(
         '--sync-gitignore',
         action='store_true',
         help="Append the plugin's working-file entries (.claude/plans/, ...) to .gitignore",
@@ -669,6 +706,7 @@ def main() -> None:
         output=mode,
         sync_settings=args.sync_settings,
         sync_gitignore=args.sync_gitignore,
+        sync_templates=args.sync_templates,
     )
 
 

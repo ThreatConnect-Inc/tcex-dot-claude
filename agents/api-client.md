@@ -64,6 +64,9 @@ Read the `api_client/client_abc.py` module docstring before writing anything: it
 7. **The contract is yours to keep stable.** When you change a method's signature, return shape,
    or raised errors, list every change in your report so the engineer and tester can follow.
 
+**No customer names** in client code, probes, or saved responses used as examples: replace
+tenant IDs, hostnames, and account names with placeholders.
+
 ## Workflows
 
 ### New app, or the first API call

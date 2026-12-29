@@ -112,6 +112,8 @@ messages*. The verbatim prefix is
 surfaced at error severity (exit 1, never a warning), directive "Validate …" phrasing (no
 "Please"), naming the quoted UI input/value. Internal errors do not carry the prefix.
 
+**Customer names** are a release blocker (checklist item 12 of `tcex:release-check`).
+
 ## What You Do NOT Do
 
 - Do not make any change to any file before the user approves the plan.

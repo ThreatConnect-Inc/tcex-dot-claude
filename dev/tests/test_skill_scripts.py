@@ -15,7 +15,10 @@ sys.path[:0] = [
 ]
 
 import tcex_check_release
+import gitignore_check
 import tcex_init
+import tcex_package_excludes
+import template_files
 import tcex_validate
 
 
@@ -160,3 +163,51 @@ def test_package_archive_ignores_vendored_files_and_warns_on_untracked(tmp_path)
 def test_package_archive_is_skipped_without_a_package(tmp_path):
     result = tcex_check_release.check_package_archive(tmp_path)
     assert result['status'] == tcex_check_release.SKIP
+
+
+# -- package excludes ------------------------------------------------------------------------
+
+
+def test_package_excludes_previews_then_changes_only_that_list(tmp_path):
+    config = {'package': {'app_name': 'App', 'excludes': ['local-*']}, 'template_name': 'basic'}
+    write(tmp_path, 'tcex.json', config)
+    args = ['--app-dir', str(tmp_path), '--add', 'env.bak', '.claude']
+    assert tcex_package_excludes.main(args) == 0
+    assert json.loads((tmp_path / 'tcex.json').read_text()) == config
+    assert tcex_package_excludes.main([*args, '--apply']) == 0
+    config['package']['excludes'] = ['.claude', 'env.bak', 'local-*']
+    assert json.loads((tmp_path / 'tcex.json').read_text()) == config
+
+
+@pytest.mark.parametrize('pattern', ['*', 'app.py', 'requirements.txt'])
+def test_package_excludes_refuses_to_drop_the_app(tmp_path, pattern):
+    write(tmp_path, 'tcex.json', {'package': {'excludes': []}})
+    assert tcex_package_excludes.main(['--app-dir', str(tmp_path), '--add', pattern]) == 1
+
+
+# -- packaged template files -----------------------------------------------------------------
+
+
+def test_template_file_is_created_then_left_alone_until_synced(tmp_path):
+    item = '.pre-commit-config.yaml'
+    write(tmp_path, '.gitignore', 'mine/\n')
+    _, rows = template_files.scaffold(tmp_path)
+    assert rows[1]['status'] == 'created'
+    write(tmp_path, item, 'repos: []\n')
+    found, rows = template_files.scaffold(tmp_path)
+    assert rows[1]['status'] == 'drift' and '-repos: []' in found[1].diff
+    assert (tmp_path / item).read_text() == 'repos: []\n'
+    _, rows = template_files.scaffold(tmp_path, sync=[item])
+    assert rows[1]['status'] == 'updated'
+    assert (tmp_path / '.claude/cache/templates/pre-commit-config.yaml.bak').read_text() == 'repos: []\n'
+    assert template_files.report(tmp_path)[1].state == template_files.CURRENT
+
+
+def test_gitignore_merge_keeps_the_apps_entries_and_unhides_claude(tmp_path):
+    write(tmp_path, '.gitignore', '# old\n.claude\ndeps/\nmine\n\n# Custom Exclusion (per App)\n#***\n# notes\n!keep.log\n')
+    template_files.scaffold(tmp_path, sync=['.gitignore'])
+    merged = (tmp_path / '.gitignore').read_text()
+    assert merged.endswith('#*************************************************\nmine\n# notes\n!keep.log\n')
+    assert '.claude' not in merged.splitlines()
+    assert template_files.report(tmp_path)[0].state == template_files.CURRENT
+    assert gitignore_check.missing(tmp_path) == []

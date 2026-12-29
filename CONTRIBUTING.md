@@ -110,6 +110,12 @@ color left) only when it fits none of them, and update the README's Agents table
 | `cyan` | Quality and tests | `tester` |
 | `pink` | (unused) | — |
 
+## No customer names
+
+Never name a customer anywhere in this repository: code, examples, tests, docs, or commit
+messages. It ships to users. Use invented values such as `Acme` and `example.com`. The rule for
+apps is in `templates/CLAUDE-default.md` (*No Customer Names*).
+
 ## Validating and testing
 
 There is no `pyproject.toml` or `.pre-commit-config.yaml` in this repo — those belong to the
@@ -203,6 +209,16 @@ apps — but only through a merge the user approves, never by overwriting the fi
   TCEX_SETTINGS_TEMPLATE=/tmp/new-settings.json \
     python3 skills/up/tcex_init.py --app-dir /path/to/a/sample/app
   ```
+
+## Packaged app files (`templates/app/`)
+
+Copies of `_app_common` on the `v3` branch of `ThreatConnect-Inc/tcex-app-templates`, listed in
+`scripts/template_files.py` (add a file there and to `templates/app/`, without its leading dot).
+`tcex:up` creates a missing one and changes a drifted one only on the user's yes.
+`.pre-commit-config.yaml` started from upstream commit `899e3a3` with newer `pyupgrade`, `ruff`
+and `pip-audit` revs (make the same change upstream).
+`gitignore` is **cleaned up** from upstream (no blanket `.claude`, plugin entries added,
+obsolete entries removed) and is merged, not replaced; `RETIRED` lists what a merge drops.
 
 ## Architecture in brief
 
