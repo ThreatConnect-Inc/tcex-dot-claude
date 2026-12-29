@@ -21,6 +21,9 @@ uv run --python 3.11 --no-project \
 - `dev/tests/test_skill_scripts.py` — `up --check` (reports, writes nothing), release detection,
   the package-contents gate, and the job `owner` variable rule. Run it after changing those scripts.
 
+- `dev/tests/test_harness_logs.py` — the harness empties `log/tests/` for a test run, never for
+  `--collect-only` and other listing options. Run it after changing `templates/tests/_tcex.py`.
+
 Run it before changing `templates/api_client/client_abc.py`, and bump `CLIENT_ABC_VERSION` with every change
 (apps detect drift by content; the version tells the user what changed). Also check the file
 still passes an app's ruff config (copy it to `<scratch>/api_client/client_abc.py` next to an app's
