@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -120,3 +121,42 @@ def test_job_owner_is_recognized_by_its_source_name_default(tmp_path):
     result = tcex_validate._check_job_owner(tmp_path, pre_spec_tool=True)
     assert result['status'] == 'FAIL'
     assert 'rename "destination" to "owner"' in result['detail']
+
+
+# -- package archive -------------------------------------------------------------------------
+
+
+def build_package(app: Path, *names: str) -> None:
+    (app / 'target').mkdir(exist_ok=True)
+    with zipfile.ZipFile(app / 'target' / 'App_v1.tcx', 'w') as archive:
+        for name in names:
+            archive.writestr(f'App_v1/{name}', 'x')
+
+
+@pytest.mark.parametrize(
+    'name',
+    ['.env', 'env.bak', 'prod.env', 'log/app.log', 'debug.log', 'key.pem', 'app.py.bak',
+     '.claude/settings.local.json', 'CLAUDE.local.md'],
+)
+def test_package_archive_fails_on_files_that_must_not_ship(tmp_path, name):
+    build_package(tmp_path, 'app.py', name)
+    result = tcex_check_release.check_package_archive(tmp_path)
+    assert result['status'] == tcex_check_release.FAIL
+    assert [f['file'] for f in result['findings']] == [name]
+
+
+def test_package_archive_ignores_vendored_files_and_warns_on_untracked(tmp_path):
+    git(tmp_path, 'init', '-q', '-b', 'main')
+    write(tmp_path, 'app.py', 'x')
+    git(tmp_path, 'add', 'app.py')
+    build_package(tmp_path, 'app.py', 'deps/certifi/cacert.pem', 'scratch.csv')
+    result = tcex_check_release.check_package_archive(tmp_path)
+    assert result['status'] == tcex_check_release.WARNING
+    assert [(f['file'], f['reason']) for f in result['findings']] == [
+        ('scratch.csv', 'not tracked by git')
+    ]
+
+
+def test_package_archive_is_skipped_without_a_package(tmp_path):
+    result = tcex_check_release.check_package_archive(tmp_path)
+    assert result['status'] == tcex_check_release.SKIP
