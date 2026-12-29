@@ -38,6 +38,7 @@ With nothing that passes, say so and stop.
   new note on an old one. It loads in every session, so keep it short (about 100 lines).
 - When the file is empty, start it with a heading for the app and this line: `Committed and
   shared with the team. No secrets or personal details.`
+- **No customer names**, in notes, scripts, or probes. Write "a customer".
 - **No secrets or personal details:** no tokens, keys, passwords, customer data, names, email
   addresses, or paths from someone's machine. Scripts read credentials from the environment or
   `.env` and never print them.

@@ -244,6 +244,9 @@ and stop; do not proceed past the plan boundary without new approval.
 
 ---
 
+**No customer names:** when old code carries one, report it with its file and line, and replace
+it only once the user agrees (see `CLAUDE.md`).
+
 ## TcEx 4 → TcEx 5 (Pydantic 1 → 2)
 
 TcEx 5 keeps the TcEx 4 app API (`self.in_`, `self.out`, playbook, exit, session,

@@ -69,6 +69,8 @@ For every configuration task:
    you judge what a script cannot (note/`note` sentence quality, param-name ↔ Pydantic alignment, etc.).
 7. **Report**: what changed, what passed, any remaining issues.
 
+**No customer names** in `app_spec.yml`: labels, notes, release notes, defaults, or examples.
+
 ## What NOT to Do
 
 - Do not edit `install.json`, `layout.json`, `README.md`, or `tcex.json` directly.

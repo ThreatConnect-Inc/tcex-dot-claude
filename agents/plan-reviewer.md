@@ -67,6 +67,9 @@ Work these categories systematically; skip gracefully when one doesn't apply.
 ### Versioning / release hygiene
 - If behavior changes, is a `programVersion` bump + release note implied or needed?
 
+**Customer names:** a plan that names a customer, or would put one in the repository, is a
+🔴 Critical finding.
+
 ## Verification Discipline
 
 When the plan makes a factual claim (an `app_spec.yml` field, a TcEx 4 API, a `tcex` CLI flag, an SDK behavior):

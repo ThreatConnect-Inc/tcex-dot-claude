@@ -231,6 +231,8 @@ It catches wrong imports, `field_types` (plural), `self.tcex.exit(` vs `.exit.ex
 - Follow PEP 8. One-line comments only where the why is non-obvious.
 - Write docstrings for all classes and public methods.
 
+**No customer names** in code, comments, identifiers, or messages (see `CLAUDE.md`).
+
 ## Post-Implementation Linting (Always Required)
 
 After **all** code changes are complete — regardless of whether the task was a new action, a bug fix, or a refactor — run both ruff commands **and the TcEx-4 pattern scan** before reporting results:

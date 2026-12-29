@@ -48,7 +48,7 @@ case "$base" in
     ;;
   install.json|layout.json|tcex.json|job.json|*.job.json)
     printf '%s\n' \
-      "Blocked: ${base} is a GENERATED configuration file — do not edit it directly. Configuration changes are the tcex:spec-specialist's domain: edit app_spec.yml (the single source of truth) and regenerate the derived files with \`.venv/bin/tcex spec-tool --install-json --layout-json --readme-md --tcex-json --overwrite\`. install.json, layout.json, tcex.json, and job.json are produced by \`tcex spec-tool\` and must never be hand-edited." >&2
+      "Blocked: ${base} is a GENERATED configuration file — do not edit it directly. Configuration changes are the tcex:spec-specialist's domain: edit app_spec.yml (the single source of truth) and regenerate the derived files with \`.venv/bin/tcex spec-tool --install-json --layout-json --readme-md --tcex-json --overwrite\`. install.json, layout.json, tcex.json, and job.json are produced by \`tcex spec-tool\` and must never be hand-edited. The one exception is package.excludes in tcex.json: the tcex:release-check skill changes it with its tcex_package_excludes.py script." >&2
     exit 2
     ;;
 esac

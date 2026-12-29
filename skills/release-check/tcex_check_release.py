@@ -570,7 +570,8 @@ def check_lint_tooling(app_dir: Path) -> dict[str, Any]:
         'status': WARNING,
         'detail': (
             f'.pre-commit-config.yaml runs {", ".join(legacy)}: replace with the ruff and '
-            'ruff-format hooks (as in the current app template) and drop the old config'
+            'ruff-format hooks (tcex:up --sync-templates has the current file) and drop the old '
+            'config'
         ),
         'findings': legacy,
     }

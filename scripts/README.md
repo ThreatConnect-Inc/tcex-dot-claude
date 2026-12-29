@@ -113,6 +113,9 @@ excludes file switched off, so only the repo's own rules count; falls back to a 
 | `skills/up/tcex_init.py` | report missing entries and committed plans; `--sync-gitignore` appends |
 | `skills/release-check/tcex_check_release.py` | row G (git hygiene) |
 
+`template_files.py` — the packaged app files (`templates/app/`): consumed by
+`skills/up/tcex_init.py` (create, report drift, `--sync-templates`). Do not delete.
+
 ## How consumers import `skill_io`
 
 Each script resolves this directory from its own location (so it works from any working
@@ -139,6 +142,7 @@ cache, whatever the working directory.
 | `checkup` | `tcex_status.py` | **bootstrap (pre-venv, stdlib + argparse)** |
 | `spec-sync` | `tcex_validate.py`, `tcex_regen_config.py` | typer + rich |
 | `release-check` | `tcex_check_release.py`, `tcex_check_self_serve.py` | typer + rich |
+| `release-check` | `tcex_package_excludes.py` | argparse, stdlib only; does not import `skill_io`; previews unless `--apply` |
 | `migrate-to-v4` | `tcex_migrate_run.py`, `tcex_bootstrap_app_spec.py`, `tcex_bump_versions.py`, `tcex_fix_decorator_imports.py`, `tcex_cleanup_legacy.py`, `tcex_bump_requirements.py` (step 4 regenerate runs `spec-sync/tcex_regen_config.py`) | typer + rich |
 | `plan` | `tcex_plan_new.py` | typer + rich |
 | `patterns-check` | `tcex_lint.py` | typer + rich |

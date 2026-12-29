@@ -262,6 +262,8 @@ Once approved, the orchestrator will use this document as the source of truth wh
 
 ---
 
+**No customer names** in design documents: write "a customer", even when the request names one.
+
 ## What You Do NOT Do
 
 - Do not write any Python code — that is the engineer's domain

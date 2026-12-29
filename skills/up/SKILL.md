@@ -62,6 +62,8 @@ It performs these actions, reporting each as `created`, `updated`, `exists`, `dr
 | `.claude/` | create the directory when missing (listed only when this run created it) |
 | `.claude/settings.json` | copy from the plugin's `templates/settings.json` when missing (`created`), and record that template as the baseline, `.claude/tcex-settings-base.json`; when it exists and a merge of the template would change nothing, `exists`; when a merge would change it, `drift` — **reported, not changed**; with `--sync-settings`, merged and `updated` |
 | `.claude/settings.local.json` | create with `{}` when missing |
+| `.gitignore` | copy from the plugin's `templates/app/` when missing; when it differs, `drift` — **reported, not changed**; with `--sync-templates`, merged: the app's own entries are kept under *Custom Exclusion* |
+| `.pre-commit-config.yaml` | copy from the plugin's `templates/app/` when missing (`created`); when it differs, `drift` — **reported, not changed**; with `--sync-templates`, replaced (`updated`) |
 | `tests/_tcex.py` and test leftovers | **reported only**: `drift` when the app's harness differs from the plugin's, `leftover` rows for `deps_tests/`, `tests/requirements.*`, tcex-app-testing files with no profiles, and placeholder tests. This skill never changes `tests/`; `tcex:test-setup` does |
 
 Options: `--app-dir PATH` (default cwd), `--json` (machine-readable), `--sync-settings` (apply
@@ -70,6 +72,7 @@ the previewed settings merge; without it the script only previews).
 `--json` fields: `scaffolded`, `settings_created`, `orchestrator_default`, `settings_drift`,
 `settings_changes`, `settings_conflicts`, `settings_baseline`, `settings_synced`,
 `settings_baseline_written`, `settings_backup`, `settings_error`, `settings_template`,
+`template_drift`, `template_diffs`,
 `harness` (`missing` / `current` / `drift` / `legacy` / `no-template`), `harness_app_version`,
 `harness_plugin_version`, `test_leftovers` (`{path, reason}`), `test_setup_needed` (harness
 drift or leftovers), `gitignore_missing`, `gitignore_synced`, `plans_tracked`, `warnings`,
@@ -184,6 +187,22 @@ Only when the script reports `settings_drift=true`:
 
 **Never run `--sync-settings` without an explicit yes** in this conversation, and never edit
 `.claude/settings.json` by hand to "apply" the drift. On "Not now", change nothing and carry on.
+
+### Template drift: show it, ask, then replace
+
+`template_drift` lists packaged files that differ from what the plugin would write. Show the
+changes from `template_diffs`, then ask about each file.
+
+- **`.gitignore` is merged:** the app's own entries are kept under *Custom Exclusion*, and
+  entries of the older template are dropped (`.claude` most of all, which hid the committed
+  settings and scripts). After a merge, mention files that `git status` now shows as new.
+- **`.pre-commit-config.yaml` is replaced:** point out anything of the app's own that would be
+  **lost** (an extra hook, an `exclude`, a newer `rev`); recommend keeping it when there is some.
+
+Only on a yes, run exactly
+`.venv/bin/python ${CLAUDE_SKILL_DIR}/tcex_init.py --sync-templates <file> ...` (or
+`python3 ...` before a `.venv` exists), naming the files agreed to. The previous file is saved
+under `.claude/cache/templates/`.
 
 ## Step 4 — Tests: point to `tcex:test-setup`
 

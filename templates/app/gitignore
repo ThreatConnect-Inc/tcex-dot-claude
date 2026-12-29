@@ -1,0 +1,73 @@
+# Managed by the tcex plugin (tcex:up). Add the app's own entries at the end of the file.
+
+#-------------------------------------------------
+# Language Exclusions
+#-------------------------------------------------
+__pycache__
+*.pyc
+node_modules
+venv
+.venv
+
+#-------------------------------------------------
+# App Specific Exclusions
+#-------------------------------------------------
+*.bak
+*.log
+.env
+.env.*
+app_inputs.json
+local-*
+log
+sample-*.json
+testing
+
+#-------------------------------------------------
+# Build Exclusions
+#-------------------------------------------------
+build
+deps
+deps_tests
+lib_*
+target
+temp
+
+#-------------------------------------------------
+# Claude Code Exclusions (the rest of .claude/ is committed)
+#-------------------------------------------------
+.claude/cache/
+.claude/plans/
+.claude/settings.json.bak
+.claude/settings.local.json
+
+#-------------------------------------------------
+# IDE Exclusions
+#-------------------------------------------------
+.history
+.idea
+.project
+.python-version
+.vscode
+*.iml
+*.swp
+
+#-------------------------------------------------
+# OS Exclusions
+#-------------------------------------------------
+.DS_Store
+
+#-------------------------------------------------
+# Test Exclusions
+#-------------------------------------------------
+.coverage
+.coverage.*
+.pytest_cache
+.ruff_cache
+artifacts
+coverage.xml
+htmlcov
+junit.xml
+
+#*************************************************
+# Custom Exclusion (per App exclusions)
+#*************************************************
