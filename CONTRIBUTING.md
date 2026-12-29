@@ -8,7 +8,7 @@ local Claude sessions pick it up.
 
 ## What this repository is
 
-This is **tcex-dot-claude** — the `tcex` Claude Code **plugin** for ThreatConnect TcEx 4 Playbook
+This is **tcex-dot-claude** — the `tcex` Claude Code **plugin** for ThreatConnect TcEx 4 and TcEx 5
 App projects, and its own single-plugin **marketplace** (named `tcex-dot-claude`). It is **not** a
 TcEx App and contains no `app.py`/`app_spec.yml`. You are working on the **authoring side** of a
 plugin that Claude Code installs for other projects.
@@ -17,11 +17,11 @@ The single most important fact for orienting here:
 
 > **This repository's root *is* the plugin root.** `.claude-plugin/plugin.json` declares the
 > plugin, and `.claude-plugin/marketplace.json` lists it with source `./`. Claude Code copies the
-> repository into its plugin cache and loads `agents/`, `skills/`, `commands/`, and
+> repository into its plugin cache and loads `agents/`, `skills/`, and
 > `hooks/hooks.json` from there. Nothing here is cloned into an app's `.claude/` directory any
 > more.
 
-`README.md` (install/update/disclaimer) and `REFERENCE.md` (full agent/skill/command/plan
+`README.md` (install/update/disclaimer) and `REFERENCE.md` (full agent/skill/plan
 reference) are the authoritative descriptions of the product — read them before changing
 behavior. `templates/CLAUDE-default.md` is the **source** of an app's project-root `CLAUDE.md`
 (the scaffolder keeps the two in sync); it is content for app sessions, not guidance for this repo.
@@ -30,17 +30,17 @@ behavior. `templates/CLAUDE-default.md` is the **source** of an app's project-ro
 
 | Lives in the plugin (this repo, read-only once installed) | Lives in the app's project (owned by the app) |
 | :-- | :-- |
-| `agents/`, `skills/`, `commands/`, `hooks/`, `references/`, `patterns/`, `scripts/`, `templates/`, `.claude-plugin/` | `CLAUDE.md` (synced from `templates/CLAUDE-default.md`), `CLAUDE.local.md`, `.claude/settings.json` (created from `templates/settings.json`, then merged with it on a user-approved sync), `.claude/tcex-settings-base.json` (the merge baseline), `.claude/settings.local.json`, `.claude/plans/`, `.claude/cache/`, `.claude/.initialized` |
+| `agents/`, `skills/`, `hooks/`, `references/`, `patterns/`, `scripts/`, `templates/`, `.claude-plugin/` | `CLAUDE.md` (synced from `templates/CLAUDE-default.md`), `CLAUDE.local.md`, `.claude/settings.json` (created from `templates/settings.json`, then merged with it on a user-approved sync), `.claude/tcex-settings-base.json` (the merge baseline), `.claude/settings.local.json`, `.claude/plans/`, `.claude/cache/` |
 
 Two consequences shape most design decisions:
 
 - **A plugin cannot ship permissions, `env`, or a default agent.** Those go in the app's
-  `.claude/settings.json`, which `tcex:project-init` writes from `templates/settings.json`.
+  `.claude/settings.json`, which `tcex:up` writes from `templates/settings.json`.
   To change what projects get, edit the template; existing projects receive the change
   through a merge (see [Changing `templates/settings.json`](#changing-templatessettingsjson)).
-- **The plugin cache must not be edited at runtime.** No skill, agent, command, or hook may write
+- **The plugin cache must not be edited at runtime.** No skill, agent, or hook may write
   under the plugin root. Working state (plans, caches, markers) goes in the app's `.claude/`.
-  `/tcex:retro` writes learnings to the project and drafts upstream proposals for this
+  `/tcex:retro` writes app knowledge to the project and only suggests changes for this
   repository instead of editing agents or references.
 
 ## Path conventions
@@ -48,13 +48,13 @@ Two consequences shape most design decisions:
 | Where you are writing | A skill's own script | Any other plugin file |
 | :-- | :-- | :-- |
 | `SKILL.md` | `${CLAUDE_SKILL_DIR}/<script>.py` | `${CLAUDE_PLUGIN_ROOT}/…` |
-| Agent or command body | — | `${CLAUDE_PLUGIN_ROOT}/…` |
+| Agent body | — | `${CLAUDE_PLUGIN_ROOT}/…` |
 | `hooks/hooks.json` and hook scripts | — | `${CLAUDE_PLUGIN_ROOT}/…` (use `tcex_plugin_root` from `hooks/lib.sh` in scripts) |
-| References, patterns, secondary skill docs, `templates/CLAUDE-default.md` | refer to the skill **by name** (`tcex:lint-patterns`) | refer to the skill or agent by name |
+| References, patterns, secondary skill docs, `templates/CLAUDE-default.md` | refer to the skill **by name** (`tcex:patterns-check`) | refer to the skill or agent by name |
 | Python scripts | `Path(__file__)` | `Path(__file__).resolve().parents[2]` (the plugin root) |
 
 - `${CLAUDE_SKILL_DIR}` and `${CLAUDE_PLUGIN_ROOT}` are **text-substituted by Claude Code in
-  skill, agent, and command bodies only.** They are **not** environment variables in a Bash tool
+  skill and agent bodies only.** They are **not** environment variables in a Bash tool
   call, and they are **not** substituted in references, patterns, secondary skill docs, Python,
   or an app's `CLAUDE.md` — a literal `${CLAUDE_PLUGIN_ROOT}` there reaches the shell empty.
 - `${CLAUDE_PLUGIN_ROOT}` **is** a real environment variable inside hook processes.
@@ -73,39 +73,60 @@ Everything the plugin provides is prefixed with the plugin name:
   agent's `tools`);
 - agents — `tcex:<agent>`, such as `tcex:orchestrator` (as `subagent_type`, and as `"agent"` in
   the app's settings);
-- commands — `/tcex:retro`, `/tcex:pre-commit`.
 
 Use the namespaced name wherever prose **instructs** Claude or a user to invoke something. File
 names, frontmatter `name:` values, and directory names stay un-prefixed (Claude Code adds the
 prefix).
 
-**Naming rules for a new skill, command, or agent** (the full scheme and the current names are
-in `README.md`, "Skill and agent names" — add the new name to its tables):
+**Naming rules for a new skill or agent** (the full scheme and the current names are
+in `README.md`, section 8 "Reference" — "How skills are named", the Agents table, and the
+command cheat sheet; add the new name there). There is no `commands/` folder; add a skill:
 
 1. Never repeat the namespace: no `tcex` and no "app" in a name.
-2. Object first, action second, so related names sort together in the `/tcex:` autocomplete
-   list (`env-check`, `env-setup`).
-3. A single word only when nothing else could be meant (`start`, `plan`, `retro`).
+2. A bare verb acts on the whole app (`up`, `checkup`, `setup`); `<object>-<action>` acts on
+   one part of it, so related names sort together in the `/tcex:` autocomplete list
+   (`test-setup`, `test-run`, `test-migrate`).
+3. A single word only when it covers the whole app or nothing else could be meant (`plan`,
+   `retro`).
 4. Name the thing acted on; avoid vague words such as "project", "configure", or "review".
 
-A skill's `name:` must equal its directory name, and an agent's or command's `name:` must equal
+A skill's `name:` must equal its directory name, and an agent's `name:` must equal
 its file stem.
+
+### Agent colors
+
+An agent's `color:` frontmatter groups it by the kind of work, so a user can tell at a glance
+what is running. Pick a new agent's color from this table; add a group (with `pink`, the one
+color left) only when it fits none of them, and update the README's Agents table too.
+
+| Color | Group | Agents |
+| :---- | :---- | :----- |
+| `blue` | Coordination | `orchestrator` (only) |
+| `green` | Engineering: writes code that ships | `engineer`, `api-client`, `migrator` |
+| `red` | Plan review | `plan-reviewer` |
+| `yellow` | Release review | `release-reviewer` |
+| `purple` | Design and research | `architect` |
+| `orange` | Configuration | `spec-specialist` |
+| `cyan` | Quality and tests | `tester` |
+| `pink` | (unused) | — |
 
 ## Validating and testing
 
-There is no `pyproject.toml`, `.pre-commit-config.yaml`, or test suite in this repo — those
-belong to the *app*, not the plugin. The pre-commit suite, `tcex spec-tool`, and `.venv`
-referenced throughout the docs all run inside a TcEx App, not here.
+There is no `pyproject.toml` or `.pre-commit-config.yaml` in this repo — those belong to the
+*app*, not the plugin. The pre-commit suite, `tcex spec-tool`, and `.venv` referenced throughout
+the docs all run inside a TcEx App, not here. The one exception is **`dev/tests/`**: tests for
+`templates/` runtime files that every app shares (today the API client base class,
+`templates/api_client/client_abc.py`). Run them before changing those files — see `dev/README.md`.
 
 ```bash
-# 1. Validate the manifests, skills, agents, commands, and hooks (run from the repo root)
+# 1. Validate the manifests, skills, agents, and hooks (run from the repo root)
 claude plugin validate .
 
 # 2. Load the working tree as the plugin for one session, from inside a sample TcEx App
 cd /path/to/a/sample/tcex/app
 claude --plugin-dir /path/to/tcex-dot-claude
-#    …then send a first message (the SessionStart hook starts the wizard) or run
-#    /tcex:start, and /reload-plugins after each edit here
+#    …then send a first message (the SessionStart hook suggests /tcex:up if needed) or run
+#    /tcex:up, and /reload-plugins after each edit here
 
 # 3. Run a skill script directly against a real or sample TcEx App
 python3 skills/spec-sync/tcex_validate.py --app-dir /path/to/an/app
@@ -128,20 +149,23 @@ Every runnable script lives under `skills/<skill>/` and shares one helper, `scri
   `Path(__file__).resolve().parents[2] / 'scripts'`. `parents[2]` from
   `skills/<skill>/<script>.py` is the plugin root. If you move a script to a different nesting
   depth, fix the `parents[N]`.
-- **`scripts/skill_io.py` and `scripts/settings_merge.py` are libraries, not commands** (no
-  `__main__`). They look "unused" to a casual search — **do not delete them.**
+- **`scripts/skill_io.py`, `scripts/settings_merge.py`, `scripts/test_scaffold.py`,
+  `scripts/client_scaffold.py`, `scripts/gitignore_check.py`, and `scripts/pytest_report.py` are
+  libraries, not commands** (no `__main__`). They look "unused" to a casual search — **do not delete them.**
   `scripts/README.md` lists every consumer; update its tables when you add or move a script.
 - **Two-audience output.** Scripts expose `--output auto|human|json|plain` via `skill_io.Reporter`.
   In `json` mode, progress goes to stderr and stdout stays a single parseable JSON object. Honor
   this when adding scripts — agents parse stdout.
-- **stdlib-only bootstrap scripts.** `skills/project-init/tcex_init.py` and
-  `skills/env-check/tcex_status.py` still run with a bare `python3` on the **first run**, before
+- **stdlib-only bootstrap scripts.** `skills/up/tcex_init.py` and
+  `skills/checkup/tcex_status.py` still run with a bare `python3` on the **first run**, before
   a `.venv` exists (afterward the skills use `.venv/bin/python`; the scripts work under both,
-  which is why they must stay stdlib-only). They — and `skill_io.py` — must import **standard library only** (`rich` is imported
-  lazily with a plain fallback; `typer` is never imported in `skill_io`). Don't add third-party
-  imports at module load to any of these three, or to `settings_merge.py`.
-- **Mutating migration scripts preview by default**; they change files only with `--apply`. Keep
-  that contract for any new mutating script. `tcex_init.py` follows it for an existing
+  which is why they must stay stdlib-only). They — and `skill_io.py` — must import **standard
+  library only** (`rich` is imported lazily with a plain fallback; `typer` is never imported in
+  `skill_io`). Don't add third-party imports at module load to any of these three, or to
+  `settings_merge.py`, `test_scaffold.py`, `client_scaffold.py`, or `gitignore_check.py` (which
+  `tcex_init.py` imports).
+- **Mutating scripts preview by default**; they change files only with an explicit flag
+  (`--apply`, `--sync-settings`, `--init`, ...). Keep that contract for any new mutating script. `tcex_init.py` follows it for an existing
   `.claude/settings.json`: a plain run previews the merge, and `--sync-settings` applies it.
 - **Scripts act on the app, never on the plugin.** They take `--app-dir` (default: the current
   directory) and write only there.
@@ -153,7 +177,7 @@ The plugin owns each app's `.claude/settings.json` (developers are told to use
 apps — but only through a merge the user approves, never by overwriting the file.
 
 - **How it travels.** After the plugin updates, `tcex_status.py` and `tcex_init.py` compare the
-  app's file with the new template. `/tcex:project-init` shows the change list and, on a yes,
+  app's file with the new template. `/tcex:up` shows the change list and, on a yes,
   runs `tcex_init.py --sync-settings`, which writes the merged file, a `.bak` of the old one,
   and the baseline `.claude/tcex-settings-base.json` (a copy of the template just applied).
 - **Merge rules** (`scripts/settings_merge.py`; three-way over baseline / project / template).
@@ -177,7 +201,7 @@ apps — but only through a merge the user approves, never by overwriting the fi
 
   ```bash
   TCEX_SETTINGS_TEMPLATE=/tmp/new-settings.json \
-    python3 skills/project-init/tcex_init.py --app-dir /path/to/a/sample/app
+    python3 skills/up/tcex_init.py --app-dir /path/to/a/sample/app
   ```
 
 ## Architecture in brief
@@ -185,31 +209,30 @@ apps — but only through a merge the user approves, never by overwriting the fi
 Requests in an app enter through the **`tcex:orchestrator`** agent (set as the default
 `agent` in the app's `.claude/settings.json`), which plans non-trivial work, has
 `tcex:plan-reviewer` adversarially review the plan, then delegates to specialists
-(`tcex:architect`, `tcex:spec-specialist`,
+(`tcex:architect`, `tcex:spec-specialist`, `tcex:api-client`,
 `tcex:migrator`, `tcex:engineer`, `tcex:release-reviewer`).
 See `REFERENCE.md` for the full routing table and per-agent detail — don't duplicate it; treat
 `REFERENCE.md` as the source of truth and keep it in sync when behavior changes.
 
-The startup wizard (`tcex:start`) is driven by the `SessionStart` hook, not by
-the orchestrator: an agent's `initialPrompt` does not fire for a plugin agent, even when it is
-the session default. `hooks/session-start.sh` prints a context line, only in a TcEx app and only
-for a brand-new session (source `startup`, not resume, clear, compact, or fork), telling Claude
-to invoke the skill unless the user's first message is already a specific task or question. It
-is a nudge, not an auto-submitted prompt, so the wizard starts on the user's first message.
+Getting an app ready is `tcex:up`: its script writes the project files, then the skill runs
+`tcex:checkup` and offers `tcex:setup`. There is no startup wizard. `hooks/session-start.sh` runs
+`tcex_init.py --check` (read-only), only in a TcEx app and only for a brand-new session (source
+`startup`, not resume, clear, compact, or fork), and prints a context line suggesting `/tcex:up`
+only when there is a reason to. A new condition that `up` fixes belongs in `check()` too.
 
 Directory roles:
 
 | Dir | What it holds | Editing notes |
 | :-- | :------------ | :------------ |
+| `dev/` | Maintainer-only tests for shared runtime templates (`dev/tests/test_client_abc.py`) | Ships with the plugin but nothing loads it; see `dev/README.md` |
 | `.claude-plugin/` | `plugin.json` (plugin manifest) and `marketplace.json` (single-plugin marketplace, source `./`) | **Bump `version` in `plugin.json` (semver) on every release** — users receive an update only when it changes, so a change shipped without a bump never reaches them |
 | `agents/` | Orchestrator + specialist definitions | Behavioral **rules** live here, not in `references/` |
 | `skills/` | Self-contained workflows; `SKILL.md` + runnable scripts | Config/schema reference is co-located in `spec-sync/`, not `references/` |
 | `hooks/` | `hooks.json` (wiring), `lib.sh` (shared helpers), and the `bash` guardrails | `enforce-venv.sh`, `guard-deps-dir.sh`, `protect-generated-config.sh`, `guard-fixture-secrets.sh`, `session-start.sh` |
 | `references/` | Read-only **facts** (CLI flags, framework API, type maps) | Facts only — no behavioral rules |
-| `commands/` | Slash commands (`/tcex:pre-commit`, `/tcex:retro`) — instruction-only | Frontmatter needs `name:` and `description:` |
-| `scripts/` | Shared runtime helpers (`skill_io.py`, `settings_merge.py`) | Do not delete; see above |
+| `scripts/` | Shared runtime helpers (`skill_io.py`, `settings_merge.py`, `test_scaffold.py`, `client_scaffold.py`, `pytest_report.py`) | Do not delete; see above |
 | `patterns/` | Reusable ThreatConnect API snippets, one file per operation | Read by `tcex:engineer` |
-| `templates/` | `CLAUDE-default.md` and `settings.json`, copied into the app by the scaffolder | Project-side content: no `${CLAUDE_PLUGIN_ROOT}` paths, refer to skills by name |
+| `templates/` | `CLAUDE-default.md` and `settings.json`, copied into the app by the scaffolder; `tests/_tcex.py` (the plugin-managed test harness, copied and refreshed in each app's `tests/` by `tcex:test-setup`; bump its `HARNESS_VERSION` on every change) and `tests/conftest.py` (created once, then app-owned); `api_client/client_abc.py` (the plugin-managed API client base class, copied and refreshed by `tcex:api-client-setup`; bump `CLIENT_ABC_VERSION` and run `dev/tests` on every change) and `api_client/__init__.py` (created once) | Project-side content: no `${CLAUDE_PLUGIN_ROOT}` paths, refer to skills by name. `tests/_tcex.py` runs inside the app: standard library + pytest only (never pydantic), TcEx 4 and 5 compatible, and must pass the app template's ruff config; `api_client/client_abc.py` likewise (standard library + requests only, no pydantic) |
 
 **Rules vs. facts is a hard line:** behavioral instructions belong in `agents/`; CLI/framework
 facts belong in `references/`; `app_spec.yml` schema material belongs in
@@ -233,11 +256,11 @@ facts belong in `references/`; `app_spec.yml` schema material belongs in
   only by `tcex deps` from `requirements.lock`) and `.venv` (developer tooling). So: app commands
   run from `.venv/bin/`; system `python3` is allowed only while no `.venv` exists (bootstrap);
   `uv run` is blocked once a `.venv` exists because it can create or sync a third environment
-  (apps have no `uv.lock`); `uv venv` and `uv pip install` stay allowed because `tcex:env-setup`
-  needs them; and installs into `deps/` or `deps_tests/` are blocked by `guard-deps-dir.sh`,
+  (apps have no `uv.lock`); `uv venv` and `uv pip install` stay allowed because `tcex:setup`
+  needs them; and installs into `deps/` (or a leftover `deps_tests/`) are blocked by `guard-deps-dir.sh`,
   because only `tcex deps` may build them.
 - **Where the parity checks live.** The Python-parity, deps-vs-lock, and deps-platform rows are
-  in `skills/env-check/tcex_status.py` (`check_python_parity`, `check_deps_vs_lock`,
+  in `skills/checkup/tcex_status.py` (`check_python_parity`, `check_deps_vs_lock`,
   `check_deps_platform`, summarized in the `parity` JSON object). They read small files only,
   and the platform check is `INFO` so it never blocks.
 - **Hooks are bash + git** (macOS/Linux; no native Windows). Keep them POSIX-bash portable.

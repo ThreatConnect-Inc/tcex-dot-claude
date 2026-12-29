@@ -1,19 +1,21 @@
 # TcEx Playbook App
 
-**Type:** TcEx 4 Playbook App (Python)
+**Type:** TcEx Playbook App (Python) — TcEx 4 or TcEx 5; the `tcex` pin in `requirements.txt`
+says which. New apps are TcEx 5.
 
 ## Key Files
 
 | File | Role |
 | :--- | :--- |
 | `app.py` | Main app logic — extends `PlaybookApp`, implements each `tc_action` |
-| `app_inputs.py` | Pydantic v2 `BaseModel` definitions — one model per action |
+| `app_inputs.py` | Pydantic `BaseModel` definitions — one model per action (Pydantic 1 API on TcEx 4, Pydantic 2 on TcEx 5) |
 | `app_spec.yml` | **Single source of truth** — all params, outputs, layout, versioning |
 | `install.json` | **Generated** — do not edit directly; produced by `tcex spec-tool` |
 | `layout.json` | **Generated** — do not edit directly; produced by `tcex spec-tool` |
 | `tcex.json` | **Generated** — do not edit directly; produced by `tcex spec-tool` |
 | `job.json` (incl. `<prefix>.job.json`) | **Generated** — do not edit directly; produced by `tcex spec-tool` |
 | `README.md` | **Generated** — do not edit directly; produced by `tcex spec-tool` |
+| `api_client/` | Vendor API code (apps that call an API): `client_abc.py` is **plugin-managed** (never edit; `tcex:api-client-setup` syncs it), `client.py` holds every endpoint method (`class Client(ClientABC)`). No `requests` calls in `app.py`, no micro-SDK submodules (`tcex:api-client-migrate`) |
 | `deps/` | Vendored pure-Python packages — already on `sys.path` at runtime; do not install these into `.venv` |
 
 ## Generating Derived Files
@@ -33,16 +35,29 @@ Edit/Write tools are **blocked** by a `PreToolUse` hook that ships with the `tce
 
 A TcEx App has two separate Python environments:
 
-- **`deps/`** (and `deps_tests/`) holds the packages the app **ships**. It is built only by
-  `.venv/bin/tcex deps` from `requirements.lock`, never by installing into it by hand. The app
-  runs and tests with `PYTHONPATH=deps:deps_tests`. The shipped copy is built on Linux in CI;
+- **`deps/`** holds the packages the app **ships**. It is built only by
+  `.venv/bin/tcex deps` from `requirements.lock`, never by installing into it by hand. Ad-hoc
+  commands get `PYTHONPATH=deps`; tests run through `tcex:test-run` (the harness sets up
+  `deps/` itself), and there is no `deps_tests/`. The shipped copy is built on Linux in CI;
   never package an app from a machine whose `deps/` was built on another OS.
 - **`.venv`** holds developer tooling only (`tcex-cli`, `ruff`, `bandit`, `pre-commit`,
-  `pyupgrade`, `pytest`, `ty`) and is never shipped.
+  `pyupgrade`, `pytest`, `pytest-xdist`, `responses`, `pytest-cov`, `check-jsonschema`, `ty`) and is never shipped.
 
 Run app commands from `.venv/bin/` (`.venv/bin/pytest`, `.venv/bin/ruff`, `.venv/bin/tcex`).
 Do not use `uv run`: it can create or sync an environment other than this project's `.venv`.
 `uv venv` and `uv pip install` are fine for setting up the `.venv`.
+
+## Tests
+
+- `tests/` runs on the plugin's pytest harness. `tests/_tcex.py` is **managed by the plugin**
+  (never edit it; `tcex:test-setup` creates and refreshes it); `tests/conftest.py` and the test
+  modules belong to the app.
+- Run tests through `tcex:test-run` (not bare `pytest`): `mocked` cases always (the CI suite),
+  `live` cases only on request (credentials come from `.env`, inside the test process).
+- Every case keeps its app run under `log/tests/<module>/<test>/<case>/run-N/` (`log/app.log`,
+  `out/`), replaced on each run.
+- `tcex:tester` owns the suite. An old tcex-app-testing suite (`tests/<Feature>/profiles.d/`)
+  is migrated with `tcex:test-migrate`.
 
 ## Running Project Scripts
 
@@ -57,7 +72,7 @@ This project is set up to expect a local `.venv`. Use `.venv/bin/python` (and
 tooling. If `.venv` is missing, that is a setup gap worth surfacing.
 
 **First run.** The stdlib-only startup scripts (`tcex_init.py` and `tcex_status.py`, run by the
-`tcex:project-init` and `tcex:env-check` skills) run with `python3` only while no `.venv`
+`tcex:up` and `tcex:checkup` skills) run with `python3` only while no `.venv`
 exists. Once it exists they use `.venv/bin/python` like every other script.
 
 This is **enforced** by `PreToolUse` hooks that ship with the `tcex` plugin. Once a `.venv`
@@ -78,7 +93,7 @@ the project tree. Two rules follow:
   `$CLAUDE_PROJECT_DIR` is reliable **only inside hooks** (it is empty in normal Bash tool
   calls), so do not use it elsewhere.
 - **Plugin files** — never guess or hard-code a path to a plugin script or reference doc.
-  Invoke the owning skill by its namespaced name (for example, run the `tcex:lint-patterns`
+  Invoke the owning skill by its namespaced name (for example, run the `tcex:patterns-check`
   skill) or delegate to the owning agent (for example `tcex:spec-specialist`);
   the skill's own instructions carry the correct script path.
 
@@ -86,23 +101,24 @@ What does live in this project's `.claude/` directory:
 
 | Path | Role |
 | :--- | :--- |
-| `.claude/settings.json` | Shared project settings (default agent, permissions, plugin enablement) — owned by the plugin: written by the `tcex:project-init` skill, which also merges later template changes into it after the user approves. Do not hand-edit it for personal preferences |
+| `.claude/settings.json` | Shared project settings (default agent, permissions, plugin enablement) — owned by the plugin: written by the `tcex:up` skill, which also merges later template changes into it after the user approves. Do not hand-edit it for personal preferences |
 | `.claude/tcex-settings-base.json` | Baseline for that merge (the settings template last applied) — committed with `settings.json`, never edited by hand |
 | `.claude/settings.local.json` | Per-developer settings, layered on top of `settings.json` — put personal or machine-specific settings here; not committed |
+| `.claude/api-probes/` | Saved live API calls for `tcex:api-probe` (`${env:NAME}` placeholders, no secrets) — committed so any session can re-run them |
 | `.claude/plans/` | Plan files written by the orchestrator — working notes, not committed |
 | `.claude/cache/` | Read-only caches such as the TcEx 4 reference bridge — not committed |
 
-## Session Start (startup wizard)
+## Getting the app ready
 
-Startup lives in the **`tcex:start`** skill (the tcex plugin's SessionStart
-hook requests it at the start of a new session; it can also be re-run on demand with
-`/tcex:start`). It is
-**stateless** and user-driven: it silently runs the `tcex:project-init` skill
-(idempotent scaffolder; reports `scaffolded`), then presents
-a single multi-select prompt — **Overview / Project status / Setup** — and runs the chosen actions
-in canonical order before asking what to work on. The prompt uses `AskUserQuestion`
-(multi-select) when available (options render unchecked — the tool has no pre-selected
-default), falling back to a typed-numbers prompt (e.g. when running as a sub-agent).
+| Skill | What it does | Changes |
+| :---- | :----------- | :------ |
+| `tcex:up` | project files up, or up to date; then runs the checkup and offers setup | plugin-managed files, settings only after a yes |
+| `tcex:checkup` | project status with a READY / NOT READY verdict | nothing |
+| `tcex:setup` | installs `uv`, `.venv`, and the dev tools | this machine, a yes for each step |
+| `tcex:wrap-up` | spec, pre-commit, tests, the release check on a release, then the commit message | fixes in the working tree; never stages or commits |
+
+At the start of a new session the plugin checks, without writing anything, whether the app
+needs attention, and suggests `/tcex:up` only when it does.
 
 ## Asking the User to Choose
 
@@ -132,15 +148,17 @@ through the `tcex:orchestrator` agent** (the default agent set in
 User Request
   └─► tcex:orchestrator                 (analyzes, decomposes, delegates)
         ├─► tcex:architect              (new app / major feature design)
-        ├─► tcex:migrator               (TcEx 2/3 → 4 conversions)
+        ├─► tcex:migrator               (TcEx 2/3 → 4 and 4 → 5 migrations)
         ├─► tcex:spec-specialist        (app_spec.yml, config validation)
         ├─► tcex:engineer               (implementation, bug fixes, new actions)
+        ├─► tcex:tester                 (the test suite: create, migrate, run, debug)
+        ├─► tcex:api-client             (api_client/: vendor API calls, probes, micro-SDK migration)
         ├─► tcex:release-reviewer       (release-readiness audit)
         └─► tcex:plan-reviewer          (adversarial plan review before approval)
 ```
 
 For plan-required work the orchestrator runs Discovery (`AskUserQuestion`) when warranted,
-writes the plan to `.claude/plans/YYYY-MM-DD/`, then has `tcex:plan-reviewer`
+writes the plan to `.claude/plans/YYYY-MM/` (one folder per month), then has `tcex:plan-reviewer`
 adversarially review it (severity-graded findings) at a user-chosen depth — **Skip**, **Quick**
 (single pass), **Normal** (≤ 2 rounds), or **Deep Dive** (iterate toward `CLEAN`, ≤ 5 rounds) —
 **before** presenting it for approval. Plans carry `## Acceptance Criteria` +
@@ -151,9 +169,11 @@ adversarially review it (severity-graded findings) at a user-chosen depth — **
 | Request type | Primary agent |
 | :----------- | :------------ |
 | Design a new app or major feature | `tcex:architect` |
-| Migrate code from TcEx 2 or 3 | `tcex:migrator` |
+| Migrate code from TcEx 2 or 3, or a TcEx 4 app to TcEx 5 | `tcex:migrator` (TcEx 5: after `tcex:tester` has the suite green) |
 | Update `app_spec.yml`, add params/outputs, validate config | `tcex:spec-specialist` |
-| Add a new action, fix a bug, enhance existing logic | `tcex:engineer` |
+| Add a new action, fix a bug, enhance existing logic | `tcex:engineer`, then `tcex:tester` |
+| Write, migrate, run, or debug tests | `tcex:tester` |
+| Vendor API calls, auth, paging, a vendor SDK library, micro-SDK migration | `tcex:api-client`, then `tcex:engineer` |
 | Multi-step work spanning config + implementation | Orchestrator coordinates both |
 | Release readiness check, quality audit before tagging | `tcex:release-reviewer` |
 
@@ -165,7 +185,7 @@ adversarially review it (severity-graded findings) at a user-chosen depth — **
 
 ## Project-Specific Guidance
 
-App identity (name, purpose) and any app-specific conventions — such as custom output/design patterns or vendored dependencies — live in `CLAUDE.local.md`. That file is per-app and is **not** copied between apps. Read it for the specifics of this app.
+App identity (name, purpose) and any app-specific conventions — such as custom output/design patterns or vendored dependencies — live in `CLAUDE.local.md`. That file is per-app, committed with the app (no secrets or personal details; `tcex:retro` maintains it), and **not** copied between apps. Read it for the specifics of this app.
 
 ## TcEx Reference Sources
 
@@ -180,21 +200,23 @@ the agent or skill that owns them rather than by file path:
   `tcex:migrate-to-v4` skills.
 - **app_spec reference** (`app_spec.yml` schema) — owned by the `tcex:spec-sync` skill.
 
-### TcEx 4 Reference Resolution
+### TcEx Reference Resolution
 
-When an agent needs to ground against the TcEx 4 framework source (planning, validation,
+When an agent needs to ground against the TcEx framework source (planning, validation,
 design), use the most exact reference available, in this order:
 
-1. **`deps/tcex`** — *only if it is TcEx 4.x* (the vendored runtime version produced by
-   `tcex deps`). On a not-yet-migrated TcEx 2 app this is 2.x — skip it.
-2. **`.claude/cache/tcex4-ref/tcex`** — the read-only reference bridge (see the
-   `tcex:env-setup` skill). Installed `--no-deps`, so it is source-for-reading,
-   **not runnable**.
+1. **`deps/tcex`** — *only if its major matches the app's `tcex` pin* (4.x for a TcEx 4 app,
+   5.x for a TcEx 5 app; the vendored runtime produced by `tcex deps`). On a not-yet-migrated
+   TcEx 2 app this is 2.x — skip it.
+2. **`.claude/cache/tcex4-ref/tcex`** — for a TcEx 2/3 → 4 migration only: the read-only
+   TcEx 4 reference bridge (see the `tcex:setup` skill). Installed `--no-deps`, so it is
+   source-for-reading, **not runnable**.
 3. If neither tier 1 nor 2 is present, **create the bridge** (tier 2) via the reference step of
-   the `tcex:env-setup` skill — it is the portable fallback. When you need
+   the `tcex:setup` skill — it is the portable fallback. When you need
    concepts rather than source, the framework and app_spec **references above** describe the
    available input/output types and runtime behavior.
 
-Grounding (reading source) must never wait on `tcex deps`. A *runnable* TcEx 4 comes from the
+A new TcEx 5 app gets tier 1 as soon as `tcex deps` has run (its template already pins
+`tcex>=5`). Grounding (reading source) must never wait on `tcex deps`. A *runnable* TcEx 4 comes from the
 `tcex deps` output (tier 1) at migration time; once it exists, tier 1 wins and tier 2 is
 redundant.

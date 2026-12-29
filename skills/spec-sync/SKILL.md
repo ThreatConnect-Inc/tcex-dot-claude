@@ -228,8 +228,9 @@ The rest need **judgment** or reading `app.py`/`app_inputs.py` — do these by h
 
 ## JSON Schema Validation Script
 
-`tcex_validate.py` validates all config files in one pass using `check-jsonschema`
-(auto-installed into `.venv` if absent). Schemas are in `schemas/` alongside the script.
+`tcex_validate.py` validates all config files in one pass using `check-jsonschema` from `.venv`
+(pinned in the dev toolchain; when it is missing the script stops and points to
+`tcex:setup` — it never installs packages). Schemas are in `schemas/` alongside the script.
 
 Beyond schema validation, it enforces several deterministic **semantic rules** on `app_spec.yml`
 that the schema can't express: `notePerAction` completeness, `labels` non-empty, a non-placeholder
@@ -318,5 +319,8 @@ checks the schema can't (`notePerAction`, `labels`, `appId`, `releaseNotes`-for-
 7. **`outputPrefix` is required when `advancedRequest` is enabled.** If the feature is
    NOT enabled, `outputPrefix` is forced to `null` regardless of what you set.
 
-8. **Full field reference:** see `app_spec_reference.md` in this skill directory for the
+8. **Job apps: the owner variable is `owner`**, never `tc_owner`. The platform reserves it
+   for Feed Deployer, and `tcex_validate.py` fails a misnamed one.
+
+9. **Full field reference:** see `app_spec_reference.md` in this skill directory for the
    complete field reference including Organization/Feed/Service app fields.

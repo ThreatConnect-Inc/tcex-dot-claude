@@ -6,7 +6,7 @@
 # nothing unless the project is a TcEx app (see lib.sh). In a TcEx app it blocks
 # any attempt to stage a LITERAL value for a parameter marked `encrypt: true` in app_spec.yml
 # inside an app_inputs.d/*.json fixture. Such values must live in .env and be referenced as
-# ${env.KEY}. This is the deterministic guarantee behind the tcex:test-inputs convention.
+# ${env.KEY}. This is the deterministic guarantee behind the tcex:app-inputs-run-gen convention.
 #
 # Scope: only files matching */app_inputs.d/*.json, in a TcEx app project. Everything else exits
 # 0 silently.
@@ -53,7 +53,7 @@ case "$file_path" in
 esac
 
 py="$project_dir/.venv/bin/python"
-script="$(tcex_plugin_root)/skills/test-inputs/tcex_check_app_inputs.py"
+script="$(tcex_plugin_root)/skills/app-inputs-run-gen/tcex_check_app_inputs.py"
 spec="$project_dir/app_spec.yml"
 
 warn() {

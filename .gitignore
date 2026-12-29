@@ -1,8 +1,8 @@
 # tcex-dot-claude — the `tcex` Claude Code plugin and its single-plugin marketplace.
 #
-# Everything tracked here ships to users as the plugin (agents/, skills/, hooks/, commands/,
+# Everything tracked here ships to users as the plugin (agents/, skills/, hooks/,
 # patterns/, references/, scripts/, templates/, .claude-plugin/). Per-app working state (plans,
-# caches, the one-time .initialized marker, settings) lives in each app's own .claude/
+# caches, settings) lives in each app's own .claude/
 # directory, never in this repository.
 
 # Local / machine-specific settings and secrets

@@ -4,11 +4,17 @@
 Runs the deterministic portion of a release review and prints a structured report
 the tcex:release-reviewer agent reads to make BLOCKER / WARNING / PASS judgments.
 
-It performs four categories of checks:
+It performs five categories of checks:
     A. Pre-commit         - runs the hook suite against all files
     B. Schema validation  - delegates to the tcex:spec-sync validator
     C. Version hygiene    - compares programVersion against the main branch
     D. Exception audit    - enumerates every exit/exception path and flags anti-patterns
+    E. Package version    - warns on a package.app_version override in tcex.json (a legacy key)
+    F. API client layout  - warns on a micro-SDK submodule or a drifted api_client/client_abc.py
+    G. Git hygiene        - warns when .gitignore misses the plugin's working files or plans are
+                            committed
+    H. Lint tooling       - warns on legacy linter hooks in .pre-commit-config.yaml (ruff does it all)
+    I. Package contents   - fails when tcex.json would ship .claude/ or CLAUDE*.md in the app
 
 The script makes NO judgment about message quality - that is the agent's job. It only
 surfaces the facts (every exit message, every except block) in a structured form.
@@ -22,12 +28,14 @@ Exit codes:
     1  at least one mechanical check FAILED (pre-commit failure, schema failure,
        version not bumped, or a BLOCKER-level exception anti-pattern)
 
-This script imports the shared reporter from ``scripts/skill_io.py`` at the plugin root (do not delete it).
+This script imports the shared reporter from ``scripts/skill_io.py`` at the plugin root (do not
+delete it).
 """
 
 from __future__ import annotations
 
 # standard library
+import json
 import re
 import subprocess
 import sys
@@ -38,6 +46,7 @@ import typer
 
 # Shared helper lives in <plugin root>/scripts - see scripts/README.md (do not delete).
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
+import gitignore_check
 from skill_io import OutputMode, Reporter
 
 SKILL_DIR = Path(__file__).resolve().parent
@@ -73,6 +82,17 @@ SKIP = 'SKIP'
 _ICON = {PASS: '✓', WARNING: '!', FAIL: '✗', SKIP: '-'}
 
 # The finding buckets every audited file contributes to (kept in a fixed order).
+CHECK_KEYS = (
+    'pre_commit',
+    'schema',
+    'version',
+    'exceptions',
+    'package_version',
+    'api_client_layout',
+    'git_hygiene',
+    'lint_tooling',
+    'package_contents',
+)
 AUDIT_KEYS = ('on_exception', 'on_success', 'exit_calls', 'blockers', 'warnings')
 
 
@@ -118,12 +138,22 @@ def check_pre_commit(app_dir: Path) -> dict[str, Any]:
     failed = [
         line.strip() for line in output.splitlines() if re.search(r'\.\.\.*\s*(Failed)\s*$', line)
     ]
+    # A `language: system` hook whose program is not in .venv is an environment gap, not a code
+    # failure: say so, so it is fixed with tcex:setup (or the hook replaced), not worked around.
+    missing = sorted(set(re.findall(r'Executable `([^`]+)` not found', output)))
 
     status = PASS if result.returncode == 0 else FAIL
+    detail = 'all hooks passed' if status == PASS else f'{len(failed)} hook(s) failed'
+    if missing:
+        detail += (
+            f'; environment gap: {", ".join(missing)} not installed in .venv (a local hook needs '
+            'it; install it with tcex:setup, or replace the hook with ruff)'
+        )
     return {
         'status': status,
-        'detail': 'all hooks passed' if status == PASS else f'{len(failed)} hook(s) failed',
+        'detail': detail,
         'findings': failed,
+        'missing_executables': missing,
         'raw': output if status != PASS else '',
     }
 
@@ -160,10 +190,45 @@ def check_schema(app_dir: Path) -> dict[str, Any]:
     }
 
 
+# Where the released version is read from, first match wins.
+MAIN_REFS = ('main', 'origin/main', 'master', 'origin/master')
+
+
 def _read_program_version(text: str) -> str | None:
     """Extract the ``programVersion`` value from app_spec.yml text, or ``None``."""
     match = re.search(r'^programVersion:\s*["\']?([^"\'\s]+)', text, re.MULTILINE)
     return match.group(1) if match else None
+
+
+def detect_release(app_dir: Path) -> dict[str, Any]:
+    """Is this change a release: does programVersion differ from the main branch?
+
+    ``release`` is None when the two versions cannot be compared.
+    """
+    spec = app_dir / 'app_spec.yml'
+    local = _read_program_version(spec.read_text(encoding='utf-8')) if spec.is_file() else None
+    main_version = _main_program_version(app_dir)
+    release = local != main_version if local and main_version else None
+    return {'release': release, 'local_version': local, 'main_version': main_version}
+
+
+def _main_program_version(app_dir: Path) -> str | None:
+    """programVersion of app_spec.yml on main (else origin/main), or None when unreadable."""
+    for ref in MAIN_REFS:
+        result = subprocess.run(
+            ['git', 'show', f'{ref}:app_spec.yml'],
+            cwd=str(app_dir),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode == 0:
+            return _read_program_version(result.stdout)
+    return None
+
+
+def _major(version: str | None) -> str | None:
+    return version.split('.')[0] if version else None
 
 
 def check_version(app_dir: Path) -> dict[str, Any]:
@@ -182,7 +247,7 @@ def check_version(app_dir: Path) -> dict[str, Any]:
 
     # Try main, then origin/main.
     main_text = None
-    for ref in ('main', 'origin/main'):
+    for ref in MAIN_REFS:
         result = subprocess.run(
             ['git', 'show', f'{ref}:app_spec.yml'],
             cwd=str(app_dir),
@@ -223,6 +288,167 @@ def check_version(app_dir: Path) -> dict[str, Any]:
         'status': PASS,
         'detail': f'programVersion bumped: {main_version} (main) -> {local_version} (local)',
         'findings': [],
+    }
+
+
+def check_package_version(app_dir: Path) -> dict[str, Any]:
+    """Strong WARNING when tcex.json sets package.app_version.
+
+    `tcex package` names the app folder inside the zip ``<app_name>_<version>``; that name is the
+    app's unique key in ThreatConnect (the ATIP database). By default the version is
+    ``v<major>`` from programVersion (e.g. ``v2``); ``package.app_version`` overrides it (and the
+    ``programName`` spec-tool writes to job.json). It exists for legacy apps released under a
+    non-standard key such as ``v2.0``, and spec-tool keeps it when it regenerates tcex.json.
+
+    Once released, the key must not change on a minor or patch release; a major release gets a
+    new key anyway. So: on a major bump the override should be removed (the new key becomes
+    ``v<major>``); on a minor/patch release it must stay until the next major.
+    """
+    tcex_json = app_dir / 'tcex.json'
+    if not tcex_json.is_file():
+        return {'status': SKIP, 'detail': 'tcex.json not found', 'findings': []}
+    try:
+        data = json.loads(tcex_json.read_text(encoding='utf-8'))
+    except ValueError as ex:
+        return {'status': FAIL, 'detail': f'tcex.json is not valid JSON: {ex}', 'findings': []}
+    package = data.get('package') if isinstance(data, dict) else None
+    override = package.get('app_version') if isinstance(package, dict) else None
+    if override in (None, ''):
+        return {
+            'status': PASS,
+            'detail': 'no package.app_version override; the package uses v<major>',
+            'findings': [],
+        }
+
+    spec = app_dir / 'app_spec.yml'
+    local = _read_program_version(spec.read_text(encoding='utf-8')) if spec.is_file() else None
+    main = _main_program_version(app_dir)
+    default = f'v{_major(local)}' if local else 'v<major>'
+    name = package.get('app_name') or '<app_name>'
+    major_bump = bool(local and main and _major(local) != _major(main))
+    if major_bump:
+        action = 'remove'
+        detail = (
+            f'tcex.json sets package.app_version = "{override}" on a MAJOR release '
+            f'({main} -> {local}). The app key changes anyway: remove the override so the '
+            f'package is {name}_{default}, not {name}_{override}.'
+        )
+    else:
+        action = 'keep'
+        known = f' ({main} -> {local})' if main and local else ''
+        detail = (
+            f'tcex.json sets package.app_version = "{override}": the package key stays '
+            f'{name}_{override}. Do NOT remove it on this minor/patch release{known}: the key is '
+            f"the app's identity in ThreatConnect and must not change until the next major "
+            f'release, when it should be removed (key {name}_v<next major>).'
+        )
+    return {
+        'status': WARNING,
+        'detail': detail,
+        'findings': [
+            {
+                'file': 'tcex.json',
+                'key': 'package.app_version',
+                'value': override,
+                'default': default,
+                'major_bump': major_bump,
+                'main_version': main,
+                'local_version': local,
+                'action': action,
+            }
+        ],
+    }
+
+
+def check_api_client_layout(app_dir: Path) -> dict[str, Any]:
+    """WARNING for a micro-SDK git submodule (migrate it) or a drifted managed client_abc.py."""
+    findings: list[dict[str, Any]] = []
+    gitmodules = app_dir / '.gitmodules'
+    if gitmodules.is_file():
+        paths = re.findall(r'^\s*path\s*=\s*(\S+)', gitmodules.read_text(encoding='utf-8'), re.M)
+        findings += [{'kind': 'submodule', 'path': path} for path in paths]
+    template = Path(__file__).resolve().parents[2] / 'templates' / 'api_client' / 'client_abc.py'
+    app_abc = app_dir / 'api_client' / 'client_abc.py'
+    if app_abc.is_file() and template.is_file() and app_abc.read_bytes() != template.read_bytes():
+        findings.append({'kind': 'client_abc drift', 'path': 'api_client/client_abc.py'})
+    if not findings:
+        has_sdk = (app_dir / 'api_client' / 'client.py').is_file()
+        detail = 'standard api_client/ layout' if has_sdk else 'no micro-SDK submodule'
+        return {'status': PASS, 'detail': detail, 'findings': []}
+    parts = []
+    subs = [f['path'] for f in findings if f['kind'] == 'submodule']
+    if subs:
+        listed = ', '.join(subs)
+        parts.append(f'git submodule(s) {listed}: migrate with tcex:api-client-migrate')
+    if any(f['kind'] == 'client_abc drift' for f in findings):
+        parts.append(
+            'api_client/client_abc.py differs from the plugin: refresh with '
+            'tcex:api-client-setup --sync'
+        )
+    return {'status': WARNING, 'detail': '; '.join(parts), 'findings': findings}
+
+
+LEGACY_LINTERS = {'pylint', 'black', 'isort', 'pydocstyle', 'flake8', 'autopep8', 'yapf'}
+
+
+# Committed working files that `tcex package` copies into the app unless tcex.json excludes them.
+UNSHIPPABLE = ('.claude', 'CLAUDE.md', 'CLAUDE.local.md')
+
+
+def check_package_contents(app_dir: Path) -> dict[str, Any]:
+    """FAIL when the package would ship Claude files (notes, settings, plans) to customers."""
+    try:
+        data = json.loads((app_dir / 'tcex.json').read_text(encoding='utf-8'))
+        excludes = set(data['package']['excludes'])
+    except (OSError, ValueError, KeyError, TypeError):
+        excludes = set()
+    shipped = [name for name in UNSHIPPABLE if name not in excludes and (app_dir / name).exists()]
+    if not shipped:
+        return {'status': PASS, 'detail': 'no Claude files would be packaged', 'findings': []}
+    return {
+        'status': FAIL,
+        'detail': (
+            f'the package would include {", ".join(shipped)}: add them to package.excludes '
+            'in tcex.json'
+        ),
+        'findings': shipped,
+    }
+
+
+def check_git_hygiene(app_dir: Path) -> dict[str, Any]:
+    """WARNING when .gitignore misses the plugin's working files, or plans are committed."""
+    missing = gitignore_check.missing(app_dir)
+    tracked = gitignore_check.tracked_plans(app_dir)
+    if not missing and not tracked:
+        return {'status': PASS, 'detail': 'plugin working files are git-ignored', 'findings': []}
+    parts = []
+    if missing:
+        parts.append(f'.gitignore misses {", ".join(missing)} (tcex:up --sync-gitignore adds them)')
+    if tracked:
+        parts.append(
+            f'{len(tracked)} plan file(s) committed (untrack: git rm -r --cached .claude/plans)'
+        )
+    findings = [{'missing': missing, 'tracked_plans': tracked}]
+    return {'status': WARNING, 'detail': '; '.join(parts), 'findings': findings}
+
+
+def check_lint_tooling(app_dir: Path) -> dict[str, Any]:
+    """WARNING when .pre-commit-config.yaml still runs linters/formatters that ruff replaces."""
+    config = app_dir / '.pre-commit-config.yaml'
+    if not config.is_file():
+        return {'status': SKIP, 'detail': 'no .pre-commit-config.yaml', 'findings': []}
+    text = config.read_text(encoding='utf-8')
+    hook_ids = set(re.findall(r'^\s*-\s*id:\s*([\w.-]+)', text, re.MULTILINE))
+    legacy = sorted(hook_ids & LEGACY_LINTERS)
+    if not legacy:
+        return {'status': PASS, 'detail': 'linting and formatting by ruff', 'findings': []}
+    return {
+        'status': WARNING,
+        'detail': (
+            f'.pre-commit-config.yaml runs {", ".join(legacy)}: replace with the ruff and '
+            'ruff-format hooks (as in the current app template) and drop the old config'
+        ),
+        'findings': legacy,
     }
 
 
@@ -347,6 +573,11 @@ def _render(results: dict[str, Any], reporter: Reporter) -> None:
         ('B', 'Schema validation', results['schema']),
         ('C', 'Version hygiene', results['version']),
         ('D', 'Exception / exit audit', results['exceptions']),
+        ('E', 'Package version (tcex.json)', results['package_version']),
+        ('F', 'API client layout', results['api_client_layout']),
+        ('G', 'Git hygiene', results['git_hygiene']),
+        ('H', 'Lint tooling', results['lint_tooling']),
+        ('I', 'Package contents', results['package_contents']),
     ]
     rows = [
         [_ICON.get(res['status'], '?'), key, title, res['status'], res['detail']]
@@ -363,7 +594,7 @@ def _render(results: dict[str, Any], reporter: Reporter) -> None:
     _render_exception_inventory(results['exceptions']['findings'], reporter)
 
     reporter.rule()
-    statuses = [results[k]['status'] for k in ('pre_commit', 'schema', 'version', 'exceptions')]
+    statuses = [results[k]['status'] for k in CHECK_KEYS]
     if FAIL in statuses:
         reporter.error('Mechanical checks FAILED. Resolve blockers before release.')
     elif WARNING in statuses:
@@ -381,11 +612,16 @@ def run(app_dir: Path, *, output: OutputMode) -> None:
         'schema': check_schema(app_dir),
         'version': check_version(app_dir),
         'exceptions': check_exceptions(app_dir),
+        'package_version': check_package_version(app_dir),
+        'api_client_layout': check_api_client_layout(app_dir),
+        'git_hygiene': check_git_hygiene(app_dir),
+        'lint_tooling': check_lint_tooling(app_dir),
+        'package_contents': check_package_contents(app_dir),
     }
 
     _render(results, reporter)
 
-    statuses = [results[k]['status'] for k in ('pre_commit', 'schema', 'version', 'exceptions')]
+    statuses = [results[k]['status'] for k in CHECK_KEYS]
     exit_code = 1 if FAIL in statuses else 0
     reporter.emit_result(results, exit_code=exit_code)
 
@@ -402,6 +638,10 @@ def main(
         OutputMode,
         typer.Option('--output', case_sensitive=False, help='Output mode for the report.'),
     ] = OutputMode.AUTO,
+    version_only: Annotated[
+        bool,
+        typer.Option('--version-only', help='Only report whether programVersion differs from main.'),
+    ] = False,
     json_alias: Annotated[
         bool,
         typer.Option('--json', help='Alias for --output json (machine-readable JSON report).'),
@@ -414,6 +654,14 @@ def main(
         raise typer.Exit(1)
     if json_alias:
         output = OutputMode.JSON
+    if version_only:
+        reporter = Reporter.from_mode(output)
+        found = detect_release(resolved)
+        reporter.info(
+            f'release={found["release"]} (app {found["local_version"]}, '
+            f'main {found["main_version"]})'
+        )
+        reporter.emit_result(found, exit_code=0)
     run(resolved, output=output)
 
 

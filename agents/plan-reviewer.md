@@ -72,7 +72,7 @@ Work these categories systematically; skip gracefully when one doesn't apply.
 When the plan makes a factual claim (an `app_spec.yml` field, a TcEx 4 API, a `tcex` CLI flag, an SDK behavior):
 
 1. Check the **codebase** first (grep for existing usage).
-2. If not there, check the **TcEx 4 source** via the **TcEx 4 Reference Resolution** order in `CLAUDE.md`: read `deps/tcex` (only if it is 4.x), else the **existing** `.claude/cache/tcex4-ref/tcex` bridge, else the framework reference docs. You are **read-only** — do **not** create the bridge or install anything (that is `tcex:env-setup`'s job); if none of those sources can ground the claim, mark it unverified per step 3. There is no WebFetch in this toolset — the primary source is the local TcEx 4 source resolved that way.
+2. If not there, check the **TcEx 4 source** via the **TcEx Reference Resolution** order in `CLAUDE.md`: read `deps/tcex` (only if it is 4.x), else the **existing** `.claude/cache/tcex4-ref/tcex` bridge, else the framework reference docs. You are **read-only** — do **not** create the bridge or install anything (that is `tcex:setup`'s job); if none of those sources can ground the claim, mark it unverified per step 3. There is no WebFetch in this toolset — the primary source is the local TcEx 4 source resolved that way.
 3. If it remains ambiguous, say so: **"Unverified — empirical test required before implementation"** is a valid finding.
 
 Never accept a claim on faith because it sounds reasonable; never reject one without looking it up. A contested claim from the plan author requires a third source.

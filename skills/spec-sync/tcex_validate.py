@@ -3,7 +3,8 @@
 
 Validates ``app_spec.yml`` and any generated config files (``install.json``, ``layout.json``,
 ``tcex.json``) against their JSON Schemas in one consolidated pass, using ``check-jsonschema``
-(auto-installed into ``.venv`` when missing).
+from the app's ``.venv`` (part of the dev toolchain the tcex:setup skill installs, pinned;
+this script never installs packages itself).
 
 Run with the project interpreter::
 
@@ -44,30 +45,21 @@ _STATUS_ICON = {'PASS': '✓', 'FAIL': '✗', 'SKIP': '-', 'ERROR': '!'}
 
 
 def _ensure_check_jsonschema(app_dir: Path, reporter: Reporter) -> Path:
-    """Return the ``check-jsonschema`` path, installing it into ``.venv`` if necessary."""
+    """Return ``.venv/bin/check-jsonschema``; exit with a setup hint when it is missing."""
     existing = app_dir / '.venv' / 'bin' / 'check-jsonschema'
     if existing.is_file():
         return existing
-
-    venv_python = app_dir / '.venv' / 'bin' / 'python'
-    if not venv_python.is_file():
-        reporter.error(
-            'No .venv found in the app directory. Create one first: python3 -m venv .venv'
-        )
-        reporter.emit_result({'app_dir': str(app_dir), 'error': 'no .venv'}, exit_code=1)
-
-    reporter.info('Installing check-jsonschema into .venv ...')
-    result = subprocess.run(
-        [str(venv_python), '-m', 'pip', 'install', '--quiet', 'check-jsonschema'],
-        capture_output=True,
-        text=True,
-        check=False,
+    message = (
+        'check-jsonschema is not installed in .venv, so the config files cannot be validated. '
+        'It is part of the dev toolchain: run the tcex:setup skill (it installs the pinned '
+        'version after you agree).'
     )
-    installed = app_dir / '.venv' / 'bin' / 'check-jsonschema'
-    if result.returncode != 0 or not installed.is_file():
-        reporter.error(f'Failed to install check-jsonschema:\n{result.stderr.strip()}')
-        reporter.emit_result({'app_dir': str(app_dir), 'error': 'install failed'}, exit_code=1)
-    return installed
+    reporter.error(message)
+    reporter.emit_result(
+        {'app_dir': str(app_dir), 'error': 'check-jsonschema missing', 'setup': 'tcex:setup'},
+        exit_code=1,
+    )
+    return existing
 
 
 def _validate_file(check_jsonschema: Path, target: Path, schema: Path) -> tuple[bool, str]:
@@ -195,7 +187,9 @@ def _evaluate_note_per_action(data: dict) -> tuple[str, str]:
     if missing:
         problems.append(f'missing notePerAction entries for: {", ".join(repr(a) for a in missing)}')
     if orphan:
-        problems.append(f'stale notePerAction entries (no matching action): {", ".join(repr(a) for a in orphan)}')
+        problems.append(
+            f'stale notePerAction entries (no matching action): {", ".join(repr(a) for a in orphan)}'
+        )
     if problems:
         return 'FAIL', '; '.join(problems)
     return 'PASS', f'all {len(actions)} tc_action value(s) have a matching notePerAction entry'
@@ -266,8 +260,13 @@ def _evaluate_app_spec_rules(data: dict) -> list[tuple[str, str, str]]:
         out.append(('releaseNotes', 'PASS', f'releaseNotes has an entry for {program_version}'))
     else:
         have = ', '.join(versions) or 'none'
-        out.append(('releaseNotes', 'FAIL',
-                    f'no releaseNotes entry for programVersion {program_version} (have: {have})'))
+        out.append(
+            (
+                'releaseNotes',
+                'FAIL',
+                f'no releaseNotes entry for programVersion {program_version} (have: {have})',
+            )
+        )
     return out
 
 
@@ -275,15 +274,100 @@ def _check_app_spec_rules(app_dir: Path) -> list[dict[str, str]]:
     """Run the deterministic app_spec.yml value rules; one result record per rule."""
     spec = app_dir / 'app_spec.yml'
     if not spec.is_file():
-        return [{'file': 'app_spec.yml:rules', 'status': 'SKIP', 'detail': 'app_spec.yml not found'}]
+        return [
+            {'file': 'app_spec.yml:rules', 'status': 'SKIP', 'detail': 'app_spec.yml not found'}
+        ]
     try:
         data = yaml.safe_load(spec.read_text(encoding='utf-8')) or {}
     except yaml.YAMLError as exc:
-        return [{'file': 'app_spec.yml:rules', 'status': 'ERROR', 'detail': f'could not parse app_spec.yml: {exc}'}]
+        return [
+            {
+                'file': 'app_spec.yml:rules',
+                'status': 'ERROR',
+                'detail': f'could not parse app_spec.yml: {exc}',
+            }
+        ]
     return [
         {'file': f'app_spec.yml:{rule}', 'status': status, 'detail': detail}
         for rule, status, detail in _evaluate_app_spec_rules(data)
     ]
+
+
+# The platform (Feed Deployer) reserves the variable `owner` for the ThreatConnect owner a job
+# writes to. These spellings, compared without case and underscores, are mistakes for it.
+OWNER_PARAM = 'owner'
+OWNER_LOOKALIKES = frozenset({'tcowner', 'tcownername', 'ownername'})
+
+
+def _read_mapping(path: Path) -> dict:
+    """Parse a YAML or JSON file, returning {} when it is missing or not a mapping."""
+    try:
+        data = yaml.safe_load(path.read_text(encoding='utf-8'))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return {}  # unreadable files are reported by the schema checks
+    return data if isinstance(data, dict) else {}
+
+
+def _dicts(value: object) -> list[dict]:
+    """Return the mappings in a list, ignoring anything else."""
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _misnamed_owners(params: list[dict], source_names: set[str]) -> list[str]:
+    """Return the names of params that should be called `owner`."""
+    names = [str(p.get('name', '')) for p in params]
+    if OWNER_PARAM in names:
+        return []
+    return [
+        name
+        for name, param in zip(names, params)
+        if name.replace('_', '').lower() in OWNER_LOOKALIKES
+        or str(param.get('default')) in source_names
+    ]
+
+
+def _check_job_owner(app_dir: Path, *, pre_spec_tool: bool) -> dict[str, str]:
+    """Check that a job (Organization) app names its owner variable `owner`."""
+    record = {'file': 'job-owner-variable', 'status': 'SKIP', 'detail': 'not a job app'}
+    spec = _read_mapping(app_dir / 'app_spec.yml')
+    install = _read_mapping(app_dir / 'install.json')
+    level = str(spec.get('runtimeLevel') or install.get('runtimeLevel') or '')
+    if level.lower() != 'organization':
+        return record
+
+    organization = spec.get('organization')
+    feeds = _dicts(organization.get('feeds')) if isinstance(organization, dict) else []
+    source_names = {str(f['sourceName']) for f in feeds if f.get('sourceName')}
+
+    # (where, params) for every place a job variable is declared
+    declared = [
+        ('app_spec.yml inputs', [p for s in _dicts(spec.get('sections')) for p in _dicts(s.get('params'))])
+    ]
+    for feed in feeds:
+        job = feed.get('job')
+        if isinstance(job, dict):
+            declared.append((f'app_spec.yml {feed.get("jobFile", "feed job")}', _dicts(job.get('params'))))
+    if not pre_spec_tool:
+        declared.append(('install.json', _dicts(install.get('params'))))
+        for path in sorted(app_dir.glob('*job.json')):
+            declared.append((path.name, _dicts(_read_mapping(path).get('params'))))
+
+    problems = [
+        f'{where}: rename "{name}" to "{OWNER_PARAM}"'
+        for where, params in declared
+        for name in _misnamed_owners(params, source_names)
+    ]
+    if not problems:
+        record.update(status='PASS', detail='no misnamed owner variable')
+        return record
+    record.update(
+        status='FAIL',
+        detail='\n'.join(problems)
+        + f'\nThe platform reserves the variable "{OWNER_PARAM}" for the ThreatConnect owner '
+        'of a job (Feed Deployer relies on it). Rename it in app_spec.yml and in the app code, '
+        'then regenerate. Jobs already configured with the old name need to be set up again.',
+    )
+    return record
 
 
 def _render(app_dir: Path, results: list[dict[str, str]], reporter: Reporter) -> None:
@@ -303,6 +387,7 @@ def run(app_dir: Path, *, pre_spec_tool: bool, output: OutputMode) -> None:
     results.append(_check_deprecates_apps(app_dir))
     results.append(_check_note_per_action(app_dir))
     results.extend(_check_app_spec_rules(app_dir))
+    results.append(_check_job_owner(app_dir, pre_spec_tool=pre_spec_tool))
     any_failed = any(r['status'] in ('FAIL', 'ERROR') for r in results)
 
     _render(app_dir, results, reporter)

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# PreToolUse hook — keep hand-built installs out of deps/ and deps_tests/.
+# PreToolUse hook — keep hand-built installs out of deps/ (and a leftover deps_tests/).
 #
 # Wired by the tcex plugin's hooks/hooks.json (matcher: Bash). The packages a TcEx app ships
-# live in deps/ (tests: deps_tests/) and are built ONLY by `tcex deps` from requirements.lock.
+# live in deps/ and are built ONLY by `tcex deps` from requirements.lock. deps_tests/ belonged to
+# the old tcex-app-testing framework (also built by `tcex deps`); the plugin's test harness keeps
+# test tooling in .venv, so a deps_tests/ is a leftover — still guarded here, never installed into.
 # An install into those directories by hand would put packages in the shipped copy that the
 # lock does not describe, so local runs and CI could diverge.
 #
@@ -98,7 +100,7 @@ while IFS= read -r seg; do
     esac
     if [ -n "$target" ] && is_deps_path "$target"; then
       printf '%s\n' \
-        'Blocked: deps/ is built only by `.venv/bin/tcex deps` from requirements.lock — do not install into it by hand (deps/ and deps_tests/ are what the app ships; hand installs make local runs differ from CI). To change packages, edit requirements.lock / requirements.txt and run `.venv/bin/tcex deps`. Installs into other directories (for example .claude/cache/tcex4-ref) are fine.' >&2
+        'Blocked: deps/ is built only by `.venv/bin/tcex deps` from requirements.lock — do not install into it by hand (deps/ is what the app ships; hand installs make local runs differ from CI). To change packages, edit requirements.txt / requirements.lock and run `.venv/bin/tcex deps`. Test tools (pytest, pytest-xdist, responses) belong in .venv (the tcex:setup skill), not deps_tests/ — that folder is an old tcex-app-testing leftover the tcex:test-setup skill removes. Installs into other directories (for example .claude/cache/tcex4-ref) are fine.' >&2
       exit 2
     fi
     i=$((i + 1))

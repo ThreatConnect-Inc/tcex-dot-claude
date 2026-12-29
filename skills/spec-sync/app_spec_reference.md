@@ -271,6 +271,18 @@ firstRunParams:
 
 ## Feed Job Configuration
 
+**The owner variable is `owner`.** The platform reserves `owner` for the ThreatConnect owner a
+job writes to, and Feed Deployer relies on it. Never use `tc_owner` or another spelling, in the
+job params, the app's inputs, or the code. The usual job default is the feed's `sourceName`:
+
+```yaml
+- default: Dataminr Alerts
+  name: owner
+  preventUpdates: true
+```
+
+`tcex_validate.py` fails a job app that misnames it (`job-owner-variable`).
+
 The `job` object nested under each feed defines the job schedule and default parameters. This is written to the file specified by `jobFile` (e.g., `service.job.json`), **not** to `install.json`.
 
 ```yaml
@@ -304,7 +316,7 @@ job:
 | `notifyOnComplete` | boolean | **Yes** | Notify on successful completion. |
 | `notifyOnFailure` | boolean | **Yes** | Notify on failure. |
 | `notifyOnPartialFailure` | boolean | **Yes** | Notify on partial failure. |
-| `params` | list | **Yes** | Default parameter values. Each has `name`, `default`, optional `encrypt` and `preventUpdates`. |
+| `params` | list | **Yes** | Default parameter values. Each has `name`, `default`, optional `encrypt` and `preventUpdates`. The ThreatConnect owner variable **must** be named `owner` (see below). |
 | `publishAuth` | boolean | **Yes** | Publish authentication token. |
 | `scheduleCronFormat` | string | **Yes** | Cron expression for scheduling (e.g., `"00 00 0 * * ? *"`). |
 | `scheduleStartDate` | integer | **Yes** | Schedule start date as Unix timestamp in milliseconds. |

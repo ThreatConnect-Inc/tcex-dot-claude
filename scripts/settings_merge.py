@@ -1,7 +1,7 @@
 """Detect-and-merge logic for an app's ``.claude/settings.json``.
 
 IMPORTANT — DO NOT DELETE. This module is imported at runtime by
-``skills/project-init/tcex_init.py`` and ``skills/env-check/tcex_status.py`` (each adds this
+``skills/up/tcex_init.py`` and ``skills/checkup/tcex_status.py`` (each adds this
 directory to ``sys.path`` and imports ``settings_merge``). It is a library, not a command, so it
 has no ``__main__`` block and will look "unused" to a casual search. See ``scripts/README.md``.
 
