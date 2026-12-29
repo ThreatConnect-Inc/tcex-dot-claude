@@ -101,7 +101,9 @@ def write(app_dir: Path, item: str) -> str | None:
     return backup.as_posix() if backup else None
 
 
-def scaffold(app_dir: Path, *, sync: list[str] | None = None) -> tuple[list[Template], list[dict[str, str]]]:
+def scaffold(
+    app_dir: Path, *, sync: list[str] | None = None
+) -> tuple[list[Template], list[dict[str, str]]]:
     """Create missing files, and update the drifted ones named by ``sync`` ([] means all).
 
     Return what was found before writing, and one result row per file.

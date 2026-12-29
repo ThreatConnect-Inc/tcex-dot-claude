@@ -39,6 +39,7 @@ temp
 .claude/plans/
 .claude/settings.json.bak
 .claude/settings.local.json
+commit-message.txt
 
 #-------------------------------------------------
 # IDE Exclusions

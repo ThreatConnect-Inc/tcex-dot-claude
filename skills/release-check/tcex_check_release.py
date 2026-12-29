@@ -37,6 +37,7 @@ delete it).
 from __future__ import annotations
 
 # standard library
+import ast
 import json
 import zipfile
 from fnmatch import fnmatch
@@ -51,6 +52,7 @@ import typer
 # Shared helper lives in <plugin root>/scripts - see scripts/README.md (do not delete).
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 import gitignore_check
+import pylint_comments
 from skill_io import OutputMode, Reporter
 
 SKILL_DIR = Path(__file__).resolve().parent
@@ -68,6 +70,8 @@ SKIP_DIRS: set[str] = {
     'tests',
 }
 SKIP_FILES: set[str] = {'__init__.py'}
+# owned by the plugin: the app cannot edit them, so their code is not the app's to fix
+PLUGIN_MANAGED = ('api_client/client_abc.py',)
 
 # Source patterns for the exception audit.
 RE_ON_EXCEPTION = re.compile(r'@OnException\(\s*exit_msg\s*=\s*([\'"])(.*?)\1')
@@ -76,7 +80,6 @@ RE_EXIT_CALL = re.compile(r'self\.tcex\.exit\.exit\(\s*\d+\s*,\s*(.+?)\)\s*$')
 RE_BARE_EXCEPT = re.compile(r'^\s*except\s*:\s*$')
 RE_BROAD_EXCEPT = re.compile(r'^\s*except\s+(?:Exception|BaseException)\s*(?:as\s+\w+\s*)?:\s*$')
 RE_EXCEPT_ANY = re.compile(r'^\s*except\b')
-RE_LOG_ERROR_WARN = re.compile(r'\.(log|logger)\.(error|warning|debug)\(')
 
 PASS = 'PASS'
 WARNING = 'WARNING'
@@ -112,6 +115,8 @@ def _file_should_skip(file_path: Path, app_dir: Path) -> bool:
     if file_path.name in SKIP_FILES:
         return True
     rel = file_path.relative_to(app_dir)
+    if rel.as_posix() in PLUGIN_MANAGED:
+        return True
     parents = list(rel.parents)
     if len(parents) > 1:
         top_dir = parents[-2].name
@@ -396,8 +401,9 @@ def check_api_client_layout(app_dir: Path) -> dict[str, Any]:
 LEGACY_LINTERS = {'pylint', 'black', 'isort', 'pydocstyle', 'flake8', 'autopep8', 'yapf'}
 
 
-# Committed working files that `tcex package` copies into the app unless tcex.json excludes them.
-UNSHIPPABLE = ('.claude', 'CLAUDE.md', 'CLAUDE.local.md')
+# Files of the Claude workflow that `tcex package` ships unless tcex.json excludes them.
+COMMIT_MESSAGE = 'commit-message.txt'
+UNSHIPPABLE = ('.claude', 'CLAUDE.md', 'CLAUDE.local.md', COMMIT_MESSAGE)
 
 
 def check_package_contents(app_dir: Path) -> dict[str, Any]:
@@ -407,7 +413,10 @@ def check_package_contents(app_dir: Path) -> dict[str, Any]:
         excludes = set(data['package']['excludes'])
     except (OSError, ValueError, KeyError, TypeError):
         excludes = set()
-    shipped = [name for name in UNSHIPPABLE if name not in excludes and (app_dir / name).exists()]
+    present = [name for name in UNSHIPPABLE if (app_dir / name).exists()]
+    if (app_dir / '.claude').is_dir():
+        present.append(COMMIT_MESSAGE)  # tcex:wrap-up writes it after this check has run
+    shipped = [name for name in dict.fromkeys(present) if name not in excludes]
     if not shipped:
         return {'status': PASS, 'detail': 'no Claude files would be packaged', 'findings': []}
     return {
@@ -556,7 +565,7 @@ def check_git_hygiene(app_dir: Path) -> dict[str, Any]:
     return {'status': WARNING, 'detail': '; '.join(parts), 'findings': findings}
 
 
-def check_lint_tooling(app_dir: Path) -> dict[str, Any]:
+def check_lint_hooks(app_dir: Path) -> dict[str, Any]:
     """WARNING when .pre-commit-config.yaml still runs linters/formatters that ruff replaces."""
     config = app_dir / '.pre-commit-config.yaml'
     if not config.is_file():
@@ -575,6 +584,19 @@ def check_lint_tooling(app_dir: Path) -> dict[str, Any]:
         ),
         'findings': legacy,
     }
+
+
+def check_lint_tooling(app_dir: Path) -> dict[str, Any]:
+    """WARNING for legacy linter hooks, or for ``# pylint:`` comments left in the code."""
+    result = check_lint_hooks(app_dir)
+    found, _ = pylint_comments.clean(app_dir)
+    if not found:
+        return result
+    total = sum(len(rows) for rows in found.values())
+    detail = f'{total} "# pylint:" comment(s) in {len(found)} file(s): tcex:cleanup removes them'
+    if result['status'] == WARNING:
+        detail = f'{result["detail"]}; {detail}'
+    return {'status': WARNING, 'detail': detail, 'findings': [*result['findings'], *found]}
 
 
 def _scan_lines(rel: str, lines: list[str]) -> dict[str, list[dict[str, Any]]]:
@@ -607,35 +629,71 @@ def _scan_lines(rel: str, lines: list[str]) -> dict[str, list[dict[str, Any]]]:
     return found
 
 
-def _scan_except_logging(rel: str, lines: list[str]) -> list[dict[str, Any]]:
-    """Find log.error/warning/debug inside an except block (should be log.exception)."""
-    warnings: list[dict[str, Any]] = []
-    in_except = False
-    except_indent = 0
-    for i, line in enumerate(lines, start=1):
-        stripped = line.lstrip()
-        indent = len(line) - len(stripped)
-        if RE_EXCEPT_ANY.match(line):
-            in_except = True
-            except_indent = indent
-            continue
-        if in_except:
-            if stripped and indent <= except_indent:
-                in_except = False
-            elif RE_LOG_ERROR_WARN.search(line):
-                warnings.append(
-                    {'file': rel, 'line': i, 'kind': 'log-not-exception', 'text': stripped}
-                )
-    return warnings
+def _scan_except_logging(rel: str, source: str) -> list[dict[str, Any]]:
+    """Find except blocks whose logging loses the traceback.
+
+    TcEx sends only the message to the platform and masks secrets only in the message, so the
+    traceback belongs in it (``traceback.format_exc()``); ``log.exception`` does neither.
+    """
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return []
+    traced = {
+        target.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign) and _formats_traceback(node.value)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    lines = source.splitlines()
+    warnings: dict[int, str] = {}
+    for handler in (n for n in ast.walk(tree) if isinstance(n, ast.ExceptHandler)):
+        calls = [n for stmt in handler.body for n in ast.walk(stmt) if _log_method(n)]
+        for call in calls:
+            if _log_method(call) == 'exception':
+                warnings[call.lineno] = 'log-exception'
+        carried = any(
+            _formats_traceback(arg) or (isinstance(arg, ast.Name) and arg.id in traced)
+            for call in calls
+            for value in call.args
+            for arg in ast.walk(value)
+        )
+        if calls and not carried:
+            for call in calls:
+                warnings.setdefault(call.lineno, 'log-without-traceback')
+    return [
+        {'file': rel, 'line': line, 'kind': kind, 'text': lines[line - 1].strip()}
+        for line, kind in sorted(warnings.items())
+    ]
+
+
+def _log_method(node: ast.AST) -> str:
+    """Return the method of a ``log.x()`` / ``self.tcex.logger.x()`` call, else ''."""
+    if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+        return ''
+    owner = node.func.value
+    name = getattr(owner, 'attr', getattr(owner, 'id', ''))
+    methods = ('critical', 'debug', 'error', 'exception', 'warning')
+    return node.func.attr if name in ('log', 'logger') and node.func.attr in methods else ''
+
+
+def _formats_traceback(node: ast.AST) -> bool:
+    """Return True when the expression calls ``format_exc``."""
+    return any(
+        isinstance(n, ast.Call)
+        and getattr(n.func, 'attr', getattr(n.func, 'id', '')) == 'format_exc'
+        for n in ast.walk(node)
+    )
 
 
 def _audit_file(file_path: Path, app_dir: Path) -> dict[str, list[dict[str, Any]]]:
     """Enumerate exit paths and anti-patterns in one source file."""
     rel = str(file_path.relative_to(app_dir))
-    lines = file_path.read_text(encoding='utf-8').splitlines()
+    source = file_path.read_text(encoding='utf-8')
 
-    found = _scan_lines(rel, lines)
-    found['warnings'].extend(_scan_except_logging(rel, lines))
+    found = _scan_lines(rel, source.splitlines())
+    found['warnings'].extend(_scan_except_logging(rel, source))
     return found
 
 

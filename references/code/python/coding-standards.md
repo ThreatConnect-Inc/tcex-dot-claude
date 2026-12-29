@@ -119,15 +119,15 @@ def process_batch(
 - Catch specific exceptions, not bare `except`.
 - Raise meaningful exceptions with context. Don't swallow errors silently.
 - Use custom exception classes when the caller needs to distinguish error types.
-- **Always use `log.exception` inside `except` blocks** — never `log.error`, `log.warning`, or `log.debug`. `log.exception` automatically appends the full traceback, which is required for post-mortem debugging. This applies even when the exception is "expected" or handled locally without re-raising.
+- **Always put the traceback in the log message inside `except` blocks** — `log.error(f'...\n{traceback.format_exc()}')` — never `log.exception`. TcEx sends only the message to the platform (a `log.exception` traceback is lost there) and masks secrets only in the message (that traceback reaches `app.log` unmasked). This applies even when the exception is "expected" or handled locally without re-raising.
 - **Never use `try/except/pass`** — silent suppression hides failures and makes bugs impossible to trace. When suppressing an exception is genuinely necessary, use `contextlib.suppress()` instead so the intent is explicit and reviewable.
 
 ### User-facing error messages — self-service convention
 
 This governs the **user-facing message** an app surfaces (e.g. `self.tcex.exit.exit(1, msg)`), which
 is a separate concern from the in-`except` logging rule above: the user-facing message follows this
-convention **and** the block still calls `log.exception` to capture the traceback. The two are
-complementary — the prefix below does **not** mean "use `log.error`".
+convention **and** the block still logs `traceback.format_exc()`. The two are
+complementary — the prefix below does **not** replace the traceback in the log.
 
 When a failure is something the **user** controls — bad input, malformed data, a missing field, a
 wrong URL/path, an auth/credential/config problem — the message must let them fix it without
@@ -141,14 +141,14 @@ contacting support:
   and include the offending value where available. State only causes the code can actually
   distinguish (narrow a broad `except` first, or keep the validation target general).
 - **Boundary — internal / non-user-addressable errors do NOT use this prefix.** Keep a generic
-  user message and log the traceback via `log.exception`.
+  user message and log `traceback.format_exc()`.
 
 ```python
 # Good — user-addressable: actionable exit message + traceback captured
 try:
     client = hvac.Client(url=in_.vault_url, token=in_.vault_token.value)
 except hvac.exceptions.Forbidden:
-    self.tcex.log.exception('action=vault_connect, status=forbidden')
+    self.tcex.log.error(f'action=vault_connect, status=forbidden\n{traceback.format_exc()}')
     self.tcex.exit.exit(
         1,
         "[Action Required] An error occurred that could be a configuration issue: "
@@ -162,7 +162,7 @@ try:
     response = self.client.get(endpoint)
     response.raise_for_status()
 except requests.HTTPError:
-    log.exception('action=fetch_indicators, status=failed, endpoint=%s', endpoint)
+    log.error(f'action=fetch_indicators, endpoint={endpoint}\n{traceback.format_exc()}')
     ex_msg = f'Failed to fetch indicators from {endpoint}'
     raise VendorAPIError(ex_msg)
 
@@ -170,7 +170,7 @@ except requests.HTTPError:
 try:
     value = risky_parse(raw)
 except ValueError:
-    log.exception('action=parse, status=failed; using default value')
+    log.warning(f'action=parse, using default value\n{traceback.format_exc()}')
     value = DEFAULT_VALUE
 
 # Bad — traceback is lost

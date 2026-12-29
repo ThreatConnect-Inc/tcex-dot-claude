@@ -43,6 +43,7 @@ Standard library + requests only (both ship with tcex); no pydantic; TcEx 4 and 
 from __future__ import annotations
 
 import base64
+import contextlib
 import email.utils
 import json
 import logging
@@ -58,7 +59,7 @@ from requests.structures import CaseInsensitiveDict
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-CLIENT_ABC_VERSION = '0.1.0'
+CLIENT_ABC_VERSION = '0.1.1'
 
 __all__ = [
     'CLIENT_ABC_VERSION',
@@ -626,10 +627,8 @@ class ClientABC:
 
     @staticmethod
     def _retry_after_seconds(value: str) -> float | None:
-        try:
+        with contextlib.suppress(ValueError):  # not a number: an HTTP date
             return float(value)
-        except ValueError:
-            pass
         try:
             when = email.utils.parsedate_to_datetime(value)
         except (TypeError, ValueError):

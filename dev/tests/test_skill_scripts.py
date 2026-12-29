@@ -11,10 +11,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [
     str(ROOT / part)
-    for part in ('scripts', 'skills/up', 'skills/release-check', 'skills/spec-sync')
+    for part in ('scripts', 'skills/up', 'skills/release-check', 'skills/spec-sync', 'skills/cleanup')
 ]
 
 import tcex_check_release
+import tcex_cleanup
 import gitignore_check
 import tcex_init
 import tcex_package_excludes
@@ -80,8 +81,11 @@ def test_package_contents_fails_until_claude_files_are_excluded(tmp_path):
     write(tmp_path, '.claude/settings.local.json', {})
     write(tmp_path, 'tcex.json', {'package': {'excludes': ['CLAUDE.local.md']}})
     result = tcex_check_release.check_package_contents(tmp_path)
-    assert (result['status'], result['findings']) == (tcex_check_release.FAIL, ['.claude'])
-    write(tmp_path, 'tcex.json', {'package': {'excludes': ['.claude', 'CLAUDE.local.md']}})
+    assert (result['status'], result['findings']) == (
+        tcex_check_release.FAIL,
+        ['.claude', 'commit-message.txt'],
+    )
+    write(tmp_path, 'tcex.json', {'package': {'excludes': ['.claude', 'CLAUDE.local.md', 'commit-message.txt']}})
     assert tcex_check_release.check_package_contents(tmp_path)['status'] == tcex_check_release.PASS
 
 
@@ -211,3 +215,41 @@ def test_gitignore_merge_keeps_the_apps_entries_and_unhides_claude(tmp_path):
     assert '.claude' not in merged.splitlines()
     assert template_files.report(tmp_path)[0].state == template_files.CURRENT
     assert gitignore_check.missing(tmp_path) == []
+
+
+# -- cleanup ---------------------------------------------------------------------------------
+
+
+def test_cleanup_removes_only_real_pylint_comments(tmp_path):
+    source = (
+        '# pylint: disable=no-member\r\n'
+        'x = 1  # pylint: disable=invalid-name\r\n'
+        "y = '# pylint: keep'  # noqa: Q000  #pylint:disable=all\r\n"
+        'z = 2  # pylint: disable=x  # type: ignore\r\n'
+    )
+    (tmp_path / 'app.py').write_bytes(source.encode())
+    write(tmp_path, 'deps/vendored.py', '# pylint: skip-file\n')
+    assert tcex_cleanup.main(['--app-dir', str(tmp_path)]) == 0
+    assert (tmp_path / 'app.py').read_bytes() == source.encode()
+    assert tcex_cleanup.main(['--app-dir', str(tmp_path), '--apply']) == 0
+    assert (tmp_path / 'app.py').read_bytes() == (
+        b"x = 1\r\ny = '# pylint: keep'  # noqa: Q000\r\nz = 2  # type: ignore\r\n"
+    )
+    assert (tmp_path / 'deps/vendored.py').read_text() == '# pylint: skip-file\n'
+
+
+# -- exception audit -------------------------------------------------------------------------
+
+
+def test_audit_wants_the_traceback_in_the_message_and_skips_managed_files(tmp_path):
+    def block(call):
+        return f'try:\n    pass\nexcept ValueError:\n    {call}\n'
+
+    write(tmp_path, 'good.py', block("self.log.error(\n        f'x {traceback.format_exc()}'\n    )"))
+    write(tmp_path, 'exc.py', block("self.log.exception('x')"))
+    write(tmp_path, 'bare.py', block("self.log.error('x')"))
+    write(tmp_path, 'api_client/client_abc.py', block('pass'))
+    result = tcex_check_release.check_exceptions(tmp_path)
+    found = {(f['file'], f['kind']) for f in result['findings']['warnings']}
+    assert found == {('exc.py', 'log-exception'), ('bare.py', 'log-without-traceback')}
+    assert result['findings']['blockers'] == []

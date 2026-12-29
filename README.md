@@ -146,6 +146,7 @@ says so and suggests `/tcex:up`; otherwise it stays quiet.
 .claude/cache/
 .claude/settings.local.json
 .claude/settings.json.bak
+commit-message.txt
 ```
 
 </details>
@@ -376,6 +377,7 @@ the current app is migrated. The tests are the safety net, so they come first.
 | Test | `/tcex:test-migrate` | Converts a tcex-app-testing suite to the harness, with a parity check |
 | Check | `/tcex:patterns-check` | Flags TcEx 2/3 leftovers and TcEx 4 anti-patterns in the app's Python |
 | Finish | `/tcex:wrap-up` | Spec, pre-commit, tests, the release check when `programVersion` changed (or `--release`), then the commit message |
+| Check | `/tcex:cleanup` | Removes leftovers such as `# pylint:` comments; previews first |
 | Check | `/tcex:pre-commit` | Runs pre-commit and fixes failures until every hook passes |
 | Finish | `/tcex:commit-message` | Writes `commit-message.txt` for all local changes |
 | Check | `/tcex:release-check` | Release-readiness and error-message audit, with a gated fix plan |
