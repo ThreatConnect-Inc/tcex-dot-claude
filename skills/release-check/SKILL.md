@@ -71,6 +71,19 @@ and team notes reach customers. `tcex.json` is generated and protected: give the
 entries to add (a manual step), then re-run the check. A package already built or released with
 them should be inspected for secrets; tell the user.
 
+**Package archive (check J).** Opens the newest `.tcx` in `target/` and judges file names and
+sizes outside `deps/`. It never prints file contents, and neither should you. When there is no
+package, or the detail says it is older than the source, build one with `.venv/bin/tcex package`
+(it writes only `target/`) and run the script again; a release is not ready until a current
+package has been checked.
+
+- **FAIL**: secrets, logs, backup or editor files, Claude or git files. The fix is to remove the
+  file from the working folder, or add it to `package.excludes` in `tcex.json` (generated and
+  protected, so a manual step for the user), then rebuild. Never delete a user's file without
+  asking. If a package with secrets was already released, say so: rotate them.
+- **WARNING**: untracked, tooling, or large files. Go through each with the user: it belongs in
+  the app (commit it), or it does not (exclude or remove it).
+
 **Git hygiene (check G) and lint tooling (check H) — WARNINGs.** G: the app's own `.gitignore`
 must cover the plugin's working files (plans, caches, local settings); recommend
 `tcex:up --sync-gitignore`, and for committed plans `git rm -r --cached .claude/plans` (the user

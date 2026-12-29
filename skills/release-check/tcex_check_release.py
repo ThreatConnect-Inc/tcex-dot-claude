@@ -15,6 +15,8 @@ It performs five categories of checks:
                             committed
     H. Lint tooling       - warns on legacy linter hooks in .pre-commit-config.yaml (ruff does it all)
     I. Package contents   - fails when tcex.json would ship .claude/ or CLAUDE*.md in the app
+    J. Package archive    - opens the built .tcx in target/: fails on secrets, logs, and local
+                            files; warns on untracked, large, or stale content
 
 The script makes NO judgment about message quality - that is the agent's job. It only
 surfaces the facts (every exit message, every except block) in a structured form.
@@ -36,6 +38,8 @@ from __future__ import annotations
 
 # standard library
 import json
+import zipfile
+from fnmatch import fnmatch
 import re
 import subprocess
 import sys
@@ -92,6 +96,7 @@ CHECK_KEYS = (
     'git_hygiene',
     'lint_tooling',
     'package_contents',
+    'package_archive',
 )
 AUDIT_KEYS = ('on_exception', 'on_success', 'exit_calls', 'blockers', 'warnings')
 
@@ -415,6 +420,125 @@ def check_package_contents(app_dir: Path) -> dict[str, Any]:
     }
 
 
+# Name patterns (matched without case against each path part) that must never be in a package.
+FORBIDDEN_PARTS = {
+    'secrets or credentials': (
+        '.env*', '*.env', 'env.bak*', 'env.local', 'env.old', '.netrc', '.pypirc', '*.key', '*.pem',
+        '*.p12', '*.pfx', 'id_rsa*', 'id_ed25519*', 'credentials*.json', 'secrets.*',
+    ),
+    'log file': ('*.log', '*.log.*', 'log', 'logs', '*.har'),
+    'backup or editor file': ('*.bak', '*.bak.*', '*.orig', '*.swp', '*~', '*.old', '*-old'),
+    'Claude or git files': ('.claude', 'claude.md', 'claude.local.md', '.git'),
+}
+SUSPECT_PARTS = ('.*', 'notes*.md', 'todo*', '*.tcx', '*.pbxz', '*.tar', '*.gz', '*.dump')
+# Vendored dependencies: built by `tcex deps`, so their contents are not judged by name.
+VENDORED_PARTS = ('deps', 'lib_*')
+LARGE_FILE = 1024 * 1024  # bytes, outside the vendored folders
+
+
+def _package_path(app_dir: Path) -> Path | None:
+    """The most recently built .tcx in the app's output folder."""
+    try:
+        data = json.loads((app_dir / 'tcex.json').read_text(encoding='utf-8'))
+        output_dir = data['package'].get('output_dir') or 'target'
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        output_dir = 'target'
+    packages = list((app_dir / output_dir).glob('*.tcx'))
+    return max(packages, key=lambda p: p.stat().st_mtime) if packages else None
+
+
+def _tracked_files(app_dir: Path) -> set[str] | None:
+    """Files git tracks under the app, or None when that cannot be known."""
+    result = subprocess.run(
+        ['git', 'ls-files', '-z'], cwd=str(app_dir), capture_output=True, text=True, check=False
+    )
+    if result.returncode != 0:
+        return None
+    return {name for name in result.stdout.split('\0') if name} or None
+
+
+def _judge_entry(path: str, size: int, tracked: set[str] | None) -> tuple[str, str] | None:
+    """Return (FAIL or WARNING, reason) for one packaged file, or None when it is expected."""
+    parts = path.lower().split('/')
+    for reason, patterns in FORBIDDEN_PARTS.items():
+        if any(fnmatch(part, pattern) for part in parts for pattern in patterns):
+            return FAIL, reason
+    reasons = []
+    if any(fnmatch(part, pattern) for part in parts for pattern in SUSPECT_PARTS):
+        reasons.append('local or tooling file')
+    if tracked is not None and path not in tracked:
+        reasons.append('not tracked by git')
+    if size > LARGE_FILE:
+        reasons.append(f'large ({size / LARGE_FILE:.1f} MB)')
+    return (WARNING, ', '.join(reasons)) if reasons else None
+
+
+def _summarize(findings: list[dict[str, str]]) -> list[str]:
+    """One line per file, or per top folder when it holds several findings of the same level."""
+    groups: dict[tuple[str, str], list[dict[str, str]]] = {}
+    for finding in findings:
+        top, slash, _ = finding['file'].partition('/')
+        groups.setdefault((finding['level'], top + slash), []).append(finding)
+    lines = []
+    for (level, top), group in groups.items():
+        if len(group) > 3 and top.endswith('/'):
+            reasons = sorted({f['reason'] for f in group})[:3]
+            lines.append(f'{level}  {top}  ({len(group)} files: {"; ".join(reasons)})')
+        else:
+            lines += [f'{level}  {f["file"]}  ({f["reason"]})' for f in group]
+    return lines
+
+
+def check_package_archive(app_dir: Path) -> dict[str, Any]:
+    """Open the built package and report files that should not ship. Reads names, not contents."""
+    package = _package_path(app_dir)
+    if package is None:
+        return {
+            'status': SKIP,
+            'detail': 'no .tcx package found: run `tcex package`, then run this check again',
+            'findings': [],
+        }
+    try:
+        with zipfile.ZipFile(package) as archive:
+            entries = [(i.filename, i.file_size) for i in archive.infolist() if not i.is_dir()]
+    except (OSError, zipfile.BadZipFile) as ex:
+        return {'status': FAIL, 'detail': f'cannot read {package.name}: {ex}', 'findings': []}
+
+    tracked = _tracked_files(app_dir)
+    built = package.stat().st_mtime
+    findings = []
+    stale = False
+    for name, size in entries:
+        path = name.partition('/')[2]  # drop the <app_name>_<version> folder
+        if not path or any(fnmatch(path.split('/')[0], p) for p in VENDORED_PARTS):
+            continue
+        source = app_dir / path
+        stale = stale or (source.is_file() and source.stat().st_mtime > built)
+        judged = _judge_entry(path, size, tracked)
+        if judged:
+            findings.append({'file': path, 'level': judged[0], 'reason': judged[1]})
+    findings.sort(key=lambda f: (f['level'] != FAIL, f['file']))
+
+    blocked = sum(f['level'] == FAIL for f in findings)
+    notes = [f'{package.name} ({package.stat().st_size / LARGE_FILE:.1f} MB)']
+    if blocked:
+        notes.append(f'{blocked} file(s) must not ship')
+    if len(findings) > blocked:
+        notes.append(f'{len(findings) - blocked} to review')
+    if stale:
+        notes.append('older than the source: rebuild with `tcex package`')
+    status = FAIL if blocked else WARNING if findings or stale else PASS
+    lines = _summarize(findings)
+    if len(lines) > 50:
+        lines = [*lines[:50], f'... and {len(lines) - 50} more lines (see --json)']
+    return {
+        'status': status,
+        'detail': '; '.join(notes),
+        'findings': findings,
+        'raw': '\n'.join(lines),
+    }
+
+
 def check_git_hygiene(app_dir: Path) -> dict[str, Any]:
     """WARNING when .gitignore misses the plugin's working files, or plans are committed."""
     missing = gitignore_check.missing(app_dir)
@@ -578,6 +702,7 @@ def _render(results: dict[str, Any], reporter: Reporter) -> None:
         ('G', 'Git hygiene', results['git_hygiene']),
         ('H', 'Lint tooling', results['lint_tooling']),
         ('I', 'Package contents', results['package_contents']),
+        ('J', 'Package archive', results['package_archive']),
     ]
     rows = [
         [_ICON.get(res['status'], '?'), key, title, res['status'], res['detail']]
@@ -617,6 +742,7 @@ def run(app_dir: Path, *, output: OutputMode) -> None:
         'git_hygiene': check_git_hygiene(app_dir),
         'lint_tooling': check_lint_tooling(app_dir),
         'package_contents': check_package_contents(app_dir),
+        'package_archive': check_package_archive(app_dir),
     }
 
     _render(results, reporter)

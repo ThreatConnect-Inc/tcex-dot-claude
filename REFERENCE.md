@@ -394,6 +394,7 @@ Reviews a TcEx app for **release readiness** and **error-message self-serviceabi
 | Version hygiene | Compares `programVersion` against `main` / `origin/main`; FAIL if not bumped |
 | Git hygiene | WARNING when the app's own `.gitignore` misses the plugin's working files (`.claude/plans/`, `.claude/cache/`, `.claude/settings.local.json`, `.claude/settings.json.bak`) or plan files are committed; `/tcex:up --sync-gitignore` adds the entries |
 | Lint tooling | WARNING when `.pre-commit-config.yaml` still runs linters or formatters that ruff replaces (pylint, black, isort, pydocstyle, flake8, autopep8, yapf); a pre-commit hook whose program is missing from `.venv` is reported as an environment gap |
+| Package archive | Opens the built `.tcx`: FAIL on secrets, logs, backup files, Claude or git files; WARNING on untracked, large (over 1 MB), or stale content |
 | Package contents | FAIL when `tcex.json` `package.excludes` would let `.claude/`, `CLAUDE.md`, or `CLAUDE.local.md` into the app package |
 | API client layout | WARNING for a micro-SDK git submodule (migrate with `/tcex:api-client-migrate`) or a drifted `api_client/client_abc.py` |
 | Package version | Strong WARNING when `tcex.json` sets `package.app_version`, a legacy override of the package name (`<app_name>_<version>`, the app's unique key in ThreatConnect; default `v<major>`). On a major bump vs `main`: remove it. On a minor/patch release: keep it — the key must not change |
