@@ -5,16 +5,17 @@
     "**/deps_tests/**/CLAUDE.md"
   ],
   "enabledPlugins": {
-    "tcex@tcex-dot-claude": true
+    "tcex@tcex-dot-claude-internal": true
   },
   "env": {
     "PYTHONPATH": "deps"
   },
   "extraKnownMarketplaces": {
-    "tcex-dot-claude": {
+    "tcex-dot-claude-internal": {
       "source": {
         "source": "github",
-        "repo": "ThreatConnect-Inc/tcex-dot-claude"
+        "repo": "ThreatConnect-Inc/tcex-dot-claude",
+        "ref": "internal"
       }
     }
   },

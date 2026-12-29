@@ -13,6 +13,15 @@ keep `app_spec.yml`, `deps/`, and your secrets safe.
 > **This is an example/reference project, not a product.** It does not guarantee correct,
 > secure, or production-ready apps. Review everything it produces. See [Disclaimer](#disclaimer).
 
+> [!NOTE]
+> **This is the `internal` branch.** It installs as a separate marketplace, `tcex-dot-claude-internal`; the
+> commands below that name `tcex-dot-claude` are for `main`.
+>
+> ```bash
+> claude plugin marketplace add ThreatConnect-Inc/tcex-dot-claude#internal
+> claude plugin install tcex@tcex-dot-claude-internal
+> ```
+
 ## Contents
 
 1. [Install or update the plugin](#1-install-or-update-the-plugin)
