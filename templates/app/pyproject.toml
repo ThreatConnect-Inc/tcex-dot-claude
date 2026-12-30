@@ -1,0 +1,132 @@
+# Managed by the tcex plugin (tcex:up).
+
+[tool.coverage.run]
+# Vendored packages and tests are not part of the app's coverage
+omit = ["deps/**", "tests/**"]
+
+[tool.pytest.ini_options]
+# platformdirs ships a pytest plugin that an older copy of the package in deps/ lacks
+addopts = "-p no:platformdirs"
+junit_family = "xunit2"
+# The test harness registers the "mocked" and "live" markers itself
+testpaths = ["tests"]
+
+[tool.ruff]
+# https://docs.astral.sh/ruff/settings/
+# Directories excluded from both linting and formatting
+exclude = ["tests"]
+line-length = 100
+# Source roots used to detect first-party imports
+src = ["."]
+# Oldest Python version the code must run on
+target-version = "py311"
+
+[tool.ruff.format]
+# https://docs.astral.sh/ruff/formatter/
+# Format code examples in docstrings
+docstring-code-format = true
+docstring-code-line-length = 60
+indent-style = "space"
+# Keep each file's existing line endings
+line-ending = "auto"
+quote-style = "single"
+# A trailing comma keeps a collection or call split over multiple lines
+skip-magic-trailing-comma = false
+
+[tool.ruff.lint]
+# https://docs.astral.sh/ruff/rules/
+# Rules turned off even though their group is selected below
+ignore = [
+  "B008", # function call in a parameter default (used for dependency injection)
+  "BLE001", # catching Exception or BaseException
+  "D400", # docstring summary must end with a period
+  "D401", # docstring summary must be in the imperative mood
+  "D415", # docstring summary must end with terminal punctuation
+  "EM101", # string literal passed to an exception
+  "EM102", # f-string passed to an exception
+  "FBT001", # boolean-typed positional parameter
+  "FBT002", # boolean default for a positional parameter
+  "FBT003", # boolean passed as a positional argument
+  "G004", # f-string in a logging call
+  "INP001", # package without an __init__.py
+  "N805", # first argument of a method not named self (Pydantic 1 validators use cls)
+  "N999", # invalid module name (app directory names may contain hyphens)
+  "PGH003", # "type: ignore" without a rule code
+  "PLR0913", # too many parameters in a function definition
+  "PLR2004", # magic value in a comparison
+  "PLW2901", # loop variable overwritten inside the loop
+  "RET504", # assignment immediately before return
+  "SIM102", # nested if statements that could be combined
+  "SIM103", # condition could be returned directly
+  "SIM108", # if/else block that could be a ternary
+  "SIM114", # if branches with identical bodies
+  "SIM117", # nested with statements that could be combined
+  "TC001", # application import outside a type-checking block
+  "TC002", # third-party import outside a type-checking block
+  "TC003", # standard library import outside a type-checking block
+  "TRY003", # long message passed to an exception
+  "TRY300", # statement in try that could move to else
+]
+# Rule groups to enable
+select = [
+  "A", # flake8-builtins: names that shadow Python builtins
+  "ARG", # flake8-unused-arguments: unused arguments
+  "B", # flake8-bugbear: likely bugs and design problems
+  "BLE", # flake8-blind-except: blind except clauses
+  "C4", # flake8-comprehensions: simpler comprehensions
+  "C90", # mccabe: cyclomatic complexity
+  "D", # pydocstyle: docstring conventions
+  "DJ", # flake8-django: Django practices
+  "DTZ", # flake8-datetimez: timezone-aware datetimes
+  "E", # pycodestyle: PEP 8 errors
+  "EM", # flake8-errmsg: exception messages
+  "EXE", # flake8-executable: shebangs and file permissions
+  "F", # Pyflakes: unused imports, undefined names, and other mistakes
+  "FBT", # flake8-boolean-trap: boolean positional arguments
+  "G", # flake8-logging-format: logging format strings
+  "I", # isort: import order
+  "ICN", # flake8-import-conventions: conventional import aliases
+  "INP", # flake8-no-pep420: missing __init__.py files
+  "ISC", # flake8-implicit-str-concat: implicit string concatenation
+  "N", # pep8-naming: PEP 8 names
+  "NPY", # NumPy-specific rules
+  "PD", # pandas-vet: pandas practices
+  "PGH", # pygrep-hooks: blanket suppressions and similar
+  "PIE", # flake8-pie: miscellaneous improvements
+  "PL", # Pylint rules (PLC, PLE, PLR, PLW)
+  "PT", # flake8-pytest-style: pytest practices
+  "PTH", # flake8-use-pathlib: pathlib instead of os.path
+  "PYI", # flake8-pyi: type stub files
+  "RET", # flake8-return: return statements
+  "RSE", # flake8-raise: raise statements
+  "RUF", # Ruff-specific rules
+  "SIM", # flake8-simplify: simplifications
+  "SLF", # flake8-self: private member access
+  "T10", # flake8-debugger: leftover breakpoints
+  "T20", # flake8-print: print statements
+  "TC", # flake8-type-checking: type-only imports
+  "TID", # flake8-tidy-imports: import hygiene
+  "TRY", # tryceratops: exception handling
+  "UP", # pyupgrade: modern Python syntax
+  "W", # pycodestyle: PEP 8 warnings
+  "YTT", # flake8-2020: sys.version misuse
+]
+
+[tool.ruff.lint.extend-per-file-ignores]
+# __init__.py re-exports names, so its imports look unused
+"__init__.py" = ["F401"]
+
+[tool.ruff.lint.flake8-type-checking]
+# Annotations of these classes are read at runtime, so their imports must stay
+runtime-evaluated-base-classes = ["pydantic.BaseModel", "tcex.logger.trace_logger.TraceLogger"]
+runtime-evaluated-decorators = ["pydantic.BaseModel", "tcex.logger.trace_logger.TraceLogger"]
+
+[tool.ruff.lint.isort]
+known-local-folder = ["."]
+split-on-trailing-comma = true
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.pylint]
+max-args = 10

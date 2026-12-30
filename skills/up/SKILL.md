@@ -63,7 +63,8 @@ It performs these actions, reporting each as `created`, `updated`, `exists`, `dr
 | `.claude/settings.json` | copy from the plugin's `templates/settings.json` when missing (`created`), and record that template as the baseline, `.claude/tcex-settings-base.json`; when it exists and a merge of the template would change nothing, `exists`; when a merge would change it, `drift` — **reported, not changed**; with `--sync-settings`, merged and `updated` |
 | `.claude/settings.local.json` | create with `{}` when missing |
 | `.gitignore` | copy from the plugin's `templates/app/` when missing; when it differs, `drift` — **reported, not changed**; with `--sync-templates`, merged: the app's own entries are kept under *Custom Exclusion* |
-| `.gitlab-ci.yml` | only when the installed plugin packages one: copy when missing; an existing file is the app's own and is **never** replaced |
+| `pyproject.toml` | copy from the plugin's `templates/app/` when missing; when it differs, `drift` — **reported, not changed**; with `--sync-templates`, replaced |
+| `.gitlab-ci.yml` | only when the installed plugin packages one, which is then the source of truth: copy when missing; when it differs, `drift` — **reported, not changed**; with `--sync-templates`, replaced |
 | `.pre-commit-config.yaml` | copy from the plugin's `templates/app/` when missing (`created`); when it differs, `drift` — **reported, not changed**; with `--sync-templates`, replaced (`updated`) |
 | `tests/_tcex.py` and test leftovers | **reported only**: `drift` when the app's harness differs from the plugin's, `leftover` rows for `deps_tests/`, `tests/requirements.*`, tcex-app-testing files with no profiles, and placeholder tests. This skill never changes `tests/`; `tcex:test-setup` does |
 
@@ -198,6 +199,14 @@ changes from `template_diffs`, then ask about each file.
 - **`.gitignore` is merged:** the app's own entries are kept under *Custom Exclusion*, and
   entries of the older template are dropped (`.claude` most of all, which hid the committed
   settings and scripts). After a merge, mention files that `git status` now shows as new.
+- **`.gitlab-ci.yml` is replaced**, because the plugin's copy is the source of truth. Recommend
+  replacing it, above all when the app's file includes CI templates from a project the plugin's
+  file no longer uses (an older CI server or group). Name any job, variable, or stage of the
+  app's own that would be lost.
+- **`pyproject.toml` is replaced**, dropping the settings of tools the app no longer uses
+  (black, isort, pylint, pydocstyle, pyright, codespell). Recommend replacing it. Name anything
+  of the app's own that would be lost: a `[project]` or `[dependency-groups]` table, extra
+  `addopts`, markers, or ruff ignores.
 - **`.pre-commit-config.yaml` is replaced:** point out anything of the app's own that would be
   **lost** (an extra hook, an `exclude`, a newer `rev`); recommend keeping it when there is some.
 
