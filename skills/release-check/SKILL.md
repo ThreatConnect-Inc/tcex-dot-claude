@@ -188,11 +188,16 @@ that need reading the spec and `CLAUDE.md`. Record `✅` / `❌` with a specific
 9. **`programMain` is set** — present, not a placeholder.
 10. **`sdkVersion` and `languageVersion` are set** — both present and non-empty.
 11. **`releaseNotes` ordering** — entries in descending version order (newest first).
-12. **No customer names** — read the hand-written code, `app_spec.yml` (labels, notes, release
-    notes), tests, probes, `CLAUDE.local.md`, and docs for a customer's name, domain, tenant ID,
-    hostname, or data. Vendor and product names are fine. Any hit is a BLOCKER: report the file
-    and line. No script can know the names, so this is read, not grepped; when unsure whether a
-    name is a customer, ask.
+12. **No customer names** — while reading the hand-written code, `app_spec.yml` (labels, notes,
+    release notes), tests, probes, `CLAUDE.local.md`, and docs, look for anything that names a
+    real customer: an organization that is not a vendor or product the app integrates with, a
+    domain, tenant ID, hostname, email address, or copied data. You do not need a list of
+    customers, and this check is **done** once you have read: never report it as "not run", and
+    never ask the user to supply names or run searches.
+    - Nothing found: `✅`.
+    - A clear customer name or customer data: **BLOCKER**, with the file and line.
+    - A value that might be one: **WARNING**, with the file and line, for the user to confirm.
+    When the user names a customer, search for it yourself.
 
 ---
 
