@@ -63,6 +63,7 @@ It performs these actions, reporting each as `created`, `updated`, `exists`, `dr
 | `.claude/settings.json` | copy from the plugin's `templates/settings.json` when missing (`created`), and record that template as the baseline, `.claude/tcex-settings-base.json`; when it exists and a merge of the template would change nothing, `exists`; when a merge would change it, `drift` — **reported, not changed**; with `--sync-settings`, merged and `updated` |
 | `.claude/settings.local.json` | create with `{}` when missing |
 | `.gitignore` | copy from the plugin's `templates/app/` when missing; when it differs, `drift` — **reported, not changed**; with `--sync-templates`, merged: the app's own entries are kept under *Custom Exclusion* |
+| `.gitlab-ci.yml` | only when the installed plugin packages one: copy when missing; an existing file is the app's own and is **never** replaced |
 | `.pre-commit-config.yaml` | copy from the plugin's `templates/app/` when missing (`created`); when it differs, `drift` — **reported, not changed**; with `--sync-templates`, replaced (`updated`) |
 | `tests/_tcex.py` and test leftovers | **reported only**: `drift` when the app's harness differs from the plugin's, `leftover` rows for `deps_tests/`, `tests/requirements.*`, tcex-app-testing files with no profiles, and placeholder tests. This skill never changes `tests/`; `tcex:test-setup` does |
 
@@ -76,7 +77,8 @@ the previewed settings merge; without it the script only previews).
 `harness` (`missing` / `current` / `drift` / `legacy` / `no-template`), `harness_app_version`,
 `harness_plugin_version`, `test_leftovers` (`{path, reason}`), `test_setup_needed` (harness
 drift or leftovers), `gitignore_missing`, `gitignore_synced`, `plans_tracked`, `warnings`,
-`results`, plus `app_dir` and `plugin_root`.
+`results`, plus `app_dir`, `plugin_root`, and `plugin_version` (the version **running**; say it in
+the closing line).
 
 ### What `.claude/settings.json` carries
 

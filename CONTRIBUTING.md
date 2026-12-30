@@ -219,6 +219,8 @@ Copies of `_app_common` on the `v3` branch of `ThreatConnect-Inc/tcex-app-templa
 and `pip-audit` revs (make the same change upstream).
 `gitignore` is **cleaned up** from upstream (no blanket `.claude`, plugin entries added,
 obsolete entries removed) and is merged, not replaced; `RETIRED` lists what a merge drops.
+`gitlab-ci.yml` is organization-specific and is **not** on `main`: a branch that adds it to
+`templates/app/` gets it created in apps that have none (`CREATE_ONLY`: never replaced).
 
 ## Architecture in brief
 

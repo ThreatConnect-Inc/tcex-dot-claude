@@ -253,3 +253,20 @@ def test_audit_wants_the_traceback_in_the_message_and_skips_managed_files(tmp_pa
     found = {(f['file'], f['kind']) for f in result['findings']['warnings']}
     assert found == {('exc.py', 'log-exception'), ('bare.py', 'log-without-traceback')}
     assert result['findings']['blockers'] == []
+
+
+def test_create_only_template_is_optional_and_never_replaced(tmp_path, monkeypatch):
+    templates = tmp_path / 'templates'
+    app = tmp_path / 'app'
+    app.mkdir()
+    for name in ('gitignore', 'pre-commit-config.yaml'):
+        write(templates, name, 'x\n')
+    monkeypatch.setattr(template_files, 'TEMPLATES_DIR', templates)
+    assert '.gitlab-ci.yml' not in [t.item for t in template_files.report(app)]
+    write(templates, 'gitlab-ci.yml', 'stages: []\n')
+    template_files.scaffold(app)
+    assert (app / '.gitlab-ci.yml').read_text() == 'stages: []\n'
+    write(app, '.gitlab-ci.yml', 'mine\n')
+    template_files.scaffold(app, sync=[])
+    assert (app / '.gitlab-ci.yml').read_text() == 'mine\n'
+    assert template_files.report(app)[-1].state == template_files.OWN

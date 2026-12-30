@@ -120,6 +120,9 @@ excludes file switched off, so only the repo's own rules count; falls back to a 
 `skills/cleanup/tcex_cleanup.py` and `skills/release-check/tcex_check_release.py` (check H).
 Do not delete.
 
+`plugin_version.py` — the running plugin's version: consumed by `skills/up/tcex_init.py` and
+`skills/checkup/tcex_status.py`. Do not delete.
+
 ## How consumers import `skill_io`
 
 Each script resolves this directory from its own location (so it works from any working

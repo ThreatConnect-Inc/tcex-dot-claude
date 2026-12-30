@@ -41,10 +41,28 @@ claude plugin marketplace update tcex-dot-claude
 claude plugin update tcex@tcex-dot-claude
 ```
 
-Then restart Claude Code (or run `/reload-plugins` in an open session). In **each app**, run
-`/tcex:up` once: it shows what the update changes in that app (settings, the test harness) and
-applies it when you say yes. **⚠ If it synced settings, restart the session** (`/exit`, then
-`claude`).
+Check which versions are **installed**:
+
+```bash
+claude plugin list
+```
+
+It lists every install with its version and scope. When the plugin is installed at more than one
+scope, `update` changes only one of them and can report "already at the latest version" for it,
+so name the scope for any copy still on the old version:
+
+```bash
+claude plugin update tcex@tcex-dot-claude --scope user     # or: --scope project, from that app
+```
+
+Then, in **each app**:
+
+1. Restart Claude Code, **then run `/reload-plugins`**. A restart alone does not always load the
+   new version.
+2. Run `/tcex:up`. Its header names the plugin version **running** in this session
+   (`/tcex:checkup` shows it too), and it shows what the update changes in that app (settings, template files, the
+   test harness) and applies it when you say yes. **⚠ If it synced settings, restart the
+   session** (`/exit`, then `claude`).
 
 ### First install
 
