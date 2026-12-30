@@ -1,6 +1,6 @@
 {
   "name": "tcex",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "description": "Multi-agent workflow for building, migrating, testing, and reviewing ThreatConnect TcEx 4 and TcEx 5 apps.",
   "author": {
     "name": "ThreatConnect, Inc."
