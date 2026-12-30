@@ -219,8 +219,11 @@ Copies of `_app_common` on the `v3` branch of `ThreatConnect-Inc/tcex-app-templa
 and `pip-audit` revs (make the same change upstream).
 `gitignore` is **cleaned up** from upstream (no blanket `.claude`, plugin entries added,
 obsolete entries removed) and is merged, not replaced; `RETIRED` lists what a merge drops.
+`pyproject.toml` is upstream's ruff configuration with a trimmed pytest section and a coverage
+`omit`; it carries no
+settings for isort, black, pylint, pydocstyle, pyright, or codespell.
 `gitlab-ci.yml` is organization-specific and is **not** on `main`: a branch that adds it to
-`templates/app/` gets it created in apps that have none (`CREATE_ONLY`: never replaced).
+`templates/app/` makes it the source of truth: created when missing, replaced on the user's yes.
 
 ## Architecture in brief
 

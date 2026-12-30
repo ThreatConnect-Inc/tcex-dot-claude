@@ -255,7 +255,7 @@ def test_audit_wants_the_traceback_in_the_message_and_skips_managed_files(tmp_pa
     assert result['findings']['blockers'] == []
 
 
-def test_create_only_template_is_optional_and_never_replaced(tmp_path, monkeypatch):
+def test_optional_template_is_used_only_when_packaged(tmp_path, monkeypatch):
     templates = tmp_path / 'templates'
     app = tmp_path / 'app'
     app.mkdir()
@@ -267,6 +267,7 @@ def test_create_only_template_is_optional_and_never_replaced(tmp_path, monkeypat
     template_files.scaffold(app)
     assert (app / '.gitlab-ci.yml').read_text() == 'stages: []\n'
     write(app, '.gitlab-ci.yml', 'mine\n')
-    template_files.scaffold(app, sync=[])
+    template_files.scaffold(app)
     assert (app / '.gitlab-ci.yml').read_text() == 'mine\n'
-    assert template_files.report(app)[-1].state == template_files.OWN
+    template_files.scaffold(app, sync=['.gitlab-ci.yml'])
+    assert (app / '.gitlab-ci.yml').read_text() == 'stages: []\n'

@@ -557,10 +557,10 @@ Instruction-only skills for the end of a change or a session.
 
 ### Packaged app files
 
-`/tcex:up` creates `.gitignore` and `.pre-commit-config.yaml` from the plugin's copies when an
+`/tcex:up` creates `.gitignore`, `.pre-commit-config.yaml`, and `pyproject.toml` from the plugin's copies when an
 app has none. A different file is reported with its diff and changed only on your yes (the
 previous one is kept under `.claude/cache/templates/`): `.gitignore` is merged, keeping the
-app's own entries, and `.pre-commit-config.yaml` is replaced.
+app's own entries, and the others are replaced.
 
 ### `/tcex:pre-commit`
 
