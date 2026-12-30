@@ -1,5 +1,5 @@
 default:
-  image: $IMAGE_TCEX_4
+  image: $IMAGE_APP_BUILD
 
 include:
 - file: build.yml
@@ -27,4 +27,3 @@ stages:
 
 variables:
   GIT_SUBMODULE_STRATEGY: none
-
