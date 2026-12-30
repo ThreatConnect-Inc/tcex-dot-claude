@@ -113,6 +113,7 @@ TEMPLATES_DIR = PLUGIN_ROOT / 'templates'
 sys.path.insert(0, str(PLUGIN_ROOT / 'scripts'))
 import client_scaffold
 import gitignore_check
+import plugin_version
 import settings_merge
 import template_files
 import test_scaffold
@@ -530,7 +531,7 @@ def run(
     warnings = list(settings_info['warnings']) + harness['warnings']
     changes = settings_info['changes']
 
-    reporter.rule('TcEx up')
+    reporter.rule(f'TcEx up (tcex plugin {plugin_version.running()})')
     reporter.table(
         '',
         ['', 'Item', 'Status', 'Detail'],
@@ -602,6 +603,7 @@ def run(
         {
             'app_dir': str(app_dir),
             'plugin_root': str(PLUGIN_ROOT),
+            'plugin_version': plugin_version.running(),
             'scaffolded': scaffolded,
             'settings_created': settings_created,
             'orchestrator_default': orchestrator_default,

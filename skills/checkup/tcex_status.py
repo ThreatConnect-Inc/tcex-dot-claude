@@ -63,6 +63,7 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 # Shared helpers live in <plugin root>/scripts — see scripts/README.md (do not delete).
 # Both are import-safe (stdlib only at load), so they are fine pre-venv.
 sys.path.insert(0, str(PLUGIN_ROOT / 'scripts'))
+import plugin_version
 import settings_merge
 from skill_io import OutputMode, Reporter
 
@@ -239,7 +240,13 @@ SCAFFOLD_SKILL = 'tcex:up'
 
 def check_plugin() -> dict:
     """Report the tcex plugin root this script is running from (informational)."""
-    return {'status': INFO, 'detail': f'running from {PLUGIN_ROOT}', 'root': str(PLUGIN_ROOT)}
+    version = plugin_version.running()
+    return {
+        'status': INFO,
+        'detail': f'version {version}, running from {PLUGIN_ROOT}',
+        'version': version,
+        'root': str(PLUGIN_ROOT),
+    }
 
 
 def check_settings(app_dir: Path) -> dict:

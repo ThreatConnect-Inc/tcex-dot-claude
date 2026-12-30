@@ -17,6 +17,10 @@ from typing import NamedTuple
 TEMPLATES_DIR = Path(__file__).resolve().parents[1] / 'templates' / 'app'
 #: the app's file -> the plugin's copy (stored without the dot, so it is inert in this repo)
 FILES = {'.gitignore': 'gitignore', '.pre-commit-config.yaml': 'pre-commit-config.yaml'}
+# packaged only where templates/app/ holds them (an organization's own build of the plugin)
+FILES['.gitlab-ci.yml'] = 'gitlab-ci.yml'
+#: created when missing and never replaced: apps keep their own variants
+CREATE_ONLY = frozenset({'.gitlab-ci.yml'})
 CUSTOM_MARKER = 'Custom Exclusion'
 #: entries of the older app template that a .gitignore merge drops; ``.claude`` hid the
 #: committed settings and scripts, the rest is obsolete
@@ -29,6 +33,7 @@ BACKUP_DIR = Path('.claude') / 'cache' / 'templates'
 MISSING = 'missing'
 CURRENT = 'current'
 DRIFT = 'drift'
+OWN = 'own'  # a CREATE_ONLY file the app has its own version of
 
 
 class Template(NamedTuple):
@@ -77,6 +82,8 @@ def report(app_dir: Path) -> list[Template]:
     """Compare each packaged file with the app's copy. Writes nothing."""
     result = []
     for item, name in FILES.items():
+        if not (TEMPLATES_DIR / name).is_file():
+            continue
         target = app_dir / item
         if not target.is_file():
             result.append(Template(item, MISSING, ''))
@@ -84,7 +91,8 @@ def report(app_dir: Path) -> list[Template]:
         current = target.read_text(encoding='utf-8', errors='replace').splitlines(keepends=True)
         new = wanted(app_dir, item).splitlines(keepends=True)
         diff = ''.join(difflib.unified_diff(current, new, item, f'plugin/{name}'))
-        result.append(Template(item, DRIFT if diff else CURRENT, diff))
+        different = OWN if item in CREATE_ONLY else DRIFT
+        result.append(Template(item, different if diff else CURRENT, diff))
     return result
 
 
@@ -116,6 +124,8 @@ def scaffold(
             status, detail = 'created', 'copied from the plugin template'
         elif template.state == CURRENT:
             status, detail = 'exists', 'matches the plugin template'
+        elif template.state == OWN:
+            status, detail = 'exists', "the app's own version differs; left as-is"
         elif sync is not None and (not sync or template.item in sync):
             backup = write(app_dir, template.item)
             status, detail = 'updated', f'previous file saved as {backup}'
